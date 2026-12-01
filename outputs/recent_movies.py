@@ -1,6 +1,7 @@
 """Regional TMDB discovery and local genre-based recommendations."""
 
 import os
+import re
 from collections import Counter
 from datetime import date
 from math import sqrt
@@ -53,15 +54,78 @@ def discover(language, region, today, _token):
     return list(movies.values())
 
 
-def recommend(movies, ratings, catalog_genres):
+@st.cache_data(ttl=21600, max_entries=256, show_spinner=False)
+def search_movies(query, language, region, today, _token):
+    year = re.fullmatch(r"(.+?)\s+\(?(\d{4})\)?", query)
+    params = {"query": year[1] if year else query, "region": region, "include_adult": "false",
+              "language": "en-US"}
+    if year:
+        params["primary_release_year"] = year[2]
+    found = {}
+    for page in range(1, 4):
+        response = requests.get("https://api.themoviedb.org/3/search/movie",
+                                params=dict(params, page=page),
+                                headers={"Authorization": "Bearer " + _token}, timeout=(4, 10))
+        response.raise_for_status()
+        data = response.json()
+        for movie in data["results"]:
+            if (movie.get("original_language") == language and not movie.get("adult")
+                    and movie.get("title") and window_start(today).isoformat()
+                    <= (movie.get("release_date") or "") <= today.isoformat()):
+                found[movie["id"]] = movie
+        if page >= data["total_pages"]:
+            break
+    return found
+
+
+def rate_recent(language, region, today, token):
+    saved = st.session_state.setdefault("recent_movie_ratings", {})
+    with st.form("recent_title_search"):
+        title = st.text_input("Search for a recent movie", placeholder="Jailer (2023)", max_chars=150)
+        if st.form_submit_button("Search movies"):
+            st.session_state["recent_query"] = title.strip()
+    query = st.session_state.get("recent_query")
+    if query:
+        try:
+            found = search_movies(query, language, region, today, token)
+        except requests.RequestException:
+            st.warning("Movie search is unavailable. Try again in a moment.")
+            found = None
+        if found:
+            def label(mid):
+                film = found[mid]
+                return f"{film['title']} ({film['release_date'][:4]})"
+            mid = st.selectbox("Movie to rate", list(found), format_func=label)
+            stars = st.radio("Your rating", [1, 2, 3, 4, 5], horizontal=True,
+                             index=saved.get(mid, {}).get("stars", 4) - 1, key=f"recent_stars_{mid}")
+            if st.button("Save movie rating"):
+                saved[mid] = {"title": label(mid), "genres": found[mid].get("genre_ids", []), "stars": stars}
+                st.success(f"Saved {stars}/5 for {label(mid)}.")
+        elif found == {}:
+            st.info("No recent title matched. Check the spelling, year, or original language.")
+    if saved:
+        with st.expander("Your recent movie ratings"):
+            for mid, film in list(saved.items()):
+                st.write(f"{film['title']} · {film['stars']}/5")
+                if st.button("Remove rating", key=f"remove_recent_{mid}"):
+                    del saved[mid]
+                    st.rerun()
+    return saved
+
+
+def recommend(movies, ratings, catalog_genres, recent_ratings=None):
+    recent_ratings = recent_ratings or {}
     tastes = Counter(g for m, stars in ratings.items() if stars >= 4 for g in catalog_genres[m])
+    for film in recent_ratings.values():
+        if film["stars"] >= 4:
+            tastes.update(GENRES[g] for g in film["genres"] if g in GENRES)
     def match(movie):
         ids = set(movie.get("genre_ids", []))
         common = [GENRES[g] for g in ids if g in GENRES and tastes[GENRES[g]]]
         common.sort(key=lambda g: (-tastes[g], g))
         score = sum(tastes[g] for g in common) / sqrt(max(1, len(ids)))
         return score, common
-    scored = [(movie, *match(movie)) for movie in movies]
+    scored = [(movie, *match(movie)) for movie in movies if movie["id"] not in recent_ratings]
     return sorted(scored, key=lambda item: (item[1], item[0].get("popularity", 0),
                                             item[0]["release_date"], -item[0]["id"]), reverse=True)[:10]
 
@@ -83,6 +147,7 @@ def render(work, ratings, genres):
         st.info("To enable recent picks, save your free TMDB API Read Access Token in work/tmdb-token.txt, then refresh.")
         st.link_button("Open TMDB API settings", "https://www.themoviedb.org/settings/api")
         return
+    recent_ratings = rate_recent(LANGUAGES[language], REGIONS[region], today, token)
     try:
         with st.spinner("Finding recent releases…"):
             movies = discover(LANGUAGES[language], REGIONS[region], today, token)
@@ -95,8 +160,8 @@ def render(work, ratings, genres):
     if not movies:
         st.info("No matching releases found. Try another language or region.")
         return
-    st.caption(f"Ranking {len(movies)} recent and popular candidates. Four- and five-star sidebar ratings personalize the order.")
-    for movie, _, matches in recommend(movies, ratings, genres):
+    st.caption(f"Found {len(movies)} candidates. Four- and five-star ratings personalize your picks. Rated recent movies are hidden.")
+    for movie, _, matches in recommend(movies, ratings, genres, recent_ratings):
         st.markdown("**" + movie["title"] + "**")
         reason = "Matches your taste in " + ", ".join(matches[:2]) if matches else "Popular or recent in this selection"
         st.caption(f"{movie['release_date']} · {reason}")
