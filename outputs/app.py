@@ -11,6 +11,7 @@ import streamlit as st
 
 import discovery
 import movie_finder
+import movie_night
 from personalization import profile, rank, selected_people, surprise_pick
 from recent_movies import (
     COLLECTIONS, FEATURED, FIRST_YEAR, GENRES, LABELS, LANGUAGES, MARKETS, discover,
@@ -53,6 +54,11 @@ def handle_action():
     kind = action.get("kind")
     state.revision += 1
     state.notice = ""
+    if kind == "night" and state.view == "home":
+        state.night_request = {k: action.get(k, []) for k in ("players", "omit")}
+        state.film_path = []
+        state.surprise_id = None
+        return
     if kind == "surprise" and state.view == "home":
         pool = state.catalog["finder"]["pool"]
         mid = surprise_pick(pool, state.ratings, state.surprises)
@@ -492,8 +498,9 @@ def make_catalog(today, token):
 
 def make_view(today, token):
     state = st.session_state
+    request = state.pop("night_request", None)
     # Keep the underlying list stable while hopping between related films.
-    if not state.film_path or state.get("catalog_day") != today:
+    if (not state.film_path and request is None) or state.get("catalog_day") != today:
         state.catalog = make_catalog(today, token)
         state.catalog_day = today
     visible = state.catalog_movies.copy()
@@ -524,6 +531,9 @@ def make_view(today, token):
     state.visible = visible
     return {
         **state.catalog, "detail": detail, "revision": state.revision,
+        "nightGenres": GENRES if state.view == "home" else {},
+        "nightResult": movie_night.build(request, today, token, discovery_pool(), card)
+        if request is not None else None,
         "movies": {str(mid): card(movie, state.ratings, mid in full)
                    for mid, movie in visible.items()},
         "notice": state.get("notice", ""),
@@ -571,9 +581,9 @@ def main():
     st.html(f"<style>{shell}</style>")
     cinema = st.components.v2.component(
         "double_feature", html='<div id="df"></div>',
-        css=(UI / "cinema.css").read_text(encoding="utf-8"),
+        css="\n".join((UI / name).read_text(encoding="utf-8") for name in ("cinema.css", "night.css")),
         js="\n".join((UI / name).read_text(encoding="utf-8")
-                     for name in ("ratings.js", "cinema.js")),
+                     for name in ("ratings.js", "night.js", "cinema.js")),
     )
     render_catalog(cinema, token)
 

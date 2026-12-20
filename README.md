@@ -14,6 +14,16 @@ Swipe across **Similar movies** or use the row arrows. Open a suggestion to rate
 
 Explore includes Indian films, Japanese-language films from Japan and English-language films from the US. Choose Featured for a mix or select a country to browse by year, original language and page. New releases and popularity refresh from TMDB, with a six-hour cache that resets when the date changes.
 
+## Group Movie Night
+
+On Home, tap **Start movie night** below the spotlight. Choose 2–8 players and pass one phone around. Each player can choose a language, genre and mood or leave any of them open. These are preferences. A movie can match some of them and still make the shortlist.
+
+The app fetches public TMDB titles for the requested languages or uses the three home markets when no language is selected. It balances average fit with a bonus for players whose choices earlier picks missed. Fit is the mean of each player's fraction of matching choices. A player who leaves everything open has no effect on the percentage. Expect five films, or up to eight for larger groups, when enough titles are available.
+
+Swipe right to like or left to dislike. Buttons also let you like, skip, dislike and undo. Lock each ballot before passing the phone. Most likes wins, with fewer dislikes as the first tie-breaker. **Surprise Me** can draw once from tied leaders. A round without likes has no winner. **New lineup** omits up to 40 recent picks. **Share winner** and **Share shortlist** open WhatsApp drafts with movie links. You decide who receives a message and whether to send it.
+
+Preferences go to the current Streamlit session for retrieval. The browser counts votes in memory and discards each individual ballot after locking. Results show group totals, which can reveal votes in small groups. Reloading or exiting ends the game. This mode does not use personal ratings or change watchlists. The shared link opens the site, not a remote voting room.
+
 ## AI Movie Finder
 
 On Home, scroll below the spotlight. Describe the movie you want in English and tap **Find movies**, or start with an example. Edit your request and submit it again to refine the results. The search field at the top still finds titles. Its results also offer a shortcut to the finder.
@@ -92,6 +102,6 @@ The app requests posters and cast portraits as they approach the screen. Movie s
 
 When a lookup fails, your rating still counts and the remaining signals guide recommendations. If a single collection fails, you can keep browsing the others and use **Try again**. A missing poster leaves the film title visible. **Search again** lets you edit an unsuccessful search. **Reset filters** returns an empty Explore selection to the defaults for its collection.
 
-Run the offline catalog, restoration, movie details, personalization and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the browser storage tests with `node --test tests/ratings.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
+Run the offline catalog, restoration, movie details, personalization, group ranking and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the storage and group voting tests with `node --test tests/ratings.test.cjs tests/night.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
 
 The GitHub repository also preserves the separate MovieLens research scripts and results. For that work, install `requirements-research.txt` in a separate environment. The website uses only `requirements.txt`. MovieLens data credit goes to F. Maxwell Harper and Joseph A. Konstan (2015), [The MovieLens Datasets](https://doi.org/10.1145/2827872).

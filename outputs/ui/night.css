@@ -1,0 +1,132 @@
+/* Group Movie Night */
+.night-invite,.ng-panel {
+  background: radial-gradient(ellipse at top left,#1c393b88,transparent 70%),#141719;
+  border:1px solid #31474a; border-radius:18px;
+}
+.night-invite {
+  margin:16px var(--pad) 20px; padding:16px 24px;
+  display:flex; align-items:center; gap:24px; overflow:hidden;
+}
+.night-invite p,.ng-panel p {margin-top:5px;color:#bec6cb;font-size:15px;line-height:1.5}
+.night-invite .primary {margin-left:auto;white-space:nowrap}
+.night-fan {width:104px;height:68px;position:relative;flex:none;display:grid;place-items:center;color:#89e2d0;font-size:36px}
+.night-fan span {position:absolute;width:44px;aspect-ratio:2/3;overflow:hidden;border-radius:6px;
+  box-shadow:0 4px 12px #0007;outline:2px solid #141719;background:#183736}
+.night-fan span:first-child {transform:translate(-60%,6%) rotate(-14deg)}
+.night-fan span:nth-child(2) {transform:translate(60%,6%) rotate(14deg)}
+#df.in-night > header,#df.in-night > main,#df.in-night .about,#df.in-night .developer-credit,
+#df.in-night .pending {display:none}
+.night-stage {--mint:#87ead1;max-width:790px;min-height:68dvh;padding:0 24px 20px;margin:auto}
+.ng-header,.ng-header strong,.ng-actions,.ng-meta,.ng-links,.ng-share,.ng-help,.ng-winner,.ng-text {
+  display:flex;align-items:center;gap:10px;
+}
+.ng-header,.ng-meta,.ng-help,.ng-links {justify-content:space-between}
+.ng-header {padding:16px 0}
+.ng-header strong {font-size:19px;letter-spacing:-.5px}
+.ng-header .icon,.ng-steps .icon {color:var(--mint)}
+.ng-text,.ng-share {min-height:44px;padding:0 4px;color:#d8d9df;text-decoration:none;font-size:14px;font-weight:700}
+.ng-header .ng-text .icon {color:inherit}
+.ng-share {color:var(--mint);justify-content:center}
+.ng-panel {padding:clamp(22px,4vw,38px);overflow:hidden;box-shadow:0 15px 60px #0002}
+.ng-panel h1 {font-size:clamp(25px,4vw,36px);letter-spacing:-.045em;line-height:1.14;overflow-wrap:anywhere;outline:0}
+.ng-panel h2 {font-size:19px;margin-top:24px}
+.ng-kicker {font-size:12px;font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:var(--mint);margin-bottom:10px}
+.ng-actions {margin-top:22px;justify-content:flex-end;flex-wrap:wrap;gap:16px}
+.ng-actions .ng-text {margin-right:auto}
+.ng-actions .primary,.ng-links .ng-text {min-height:48px}
+.ng-links {margin-top:12px;gap:6px;flex-wrap:wrap}
+.ng-size {display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:24px}
+.ng-option,.ng-number,.ng-fields select,.ng-votes button {
+  min-height:48px;font-size:16px;font-weight:650;border-radius:12px;background:#101416;border:1px solid #384246
+}
+.ng-number {font-size:20px;min-width:0}
+.ng-steps {display:grid;gap:16px;margin:24px 0;padding:23px 0;border-block:1px solid #ffffff18}
+.ng-steps > div {display:flex;gap:16px;align-items:center}
+.ng-steps .icon {width:25px;height:25px}
+.ng-steps p {margin-top:1px}
+.ng-fields,.ng-moods,.ng-votes {display:grid;gap:10px}
+.ng-fields {grid-template-columns:1fr 1fr;margin-top:20px}
+.ng-fields label,.ng-label {font-weight:670;font-size:14px;min-width:0}
+.ng-label {margin-top:20px}
+.ng-fields select {display:block;width:100%;color:white;padding:0 10px;margin-top:7px;cursor:pointer}
+.ng-moods {grid-template-columns:repeat(3, minmax(0,1fr));margin-top:8px}
+.ng-option {font-size:14px;gap:8px;justify-content:flex-start;padding:6px 12px;line-height:1.15;text-align:left}
+.ng-option .icon {color:#96cbbf}
+.night-stage button[aria-pressed=true] {background:#193c36;color:var(--mint);border-color:var(--mint)}
+.ng-rows {margin-top:16px}
+.ng-row {display:grid;grid-template-columns:46px minmax(0,1fr) auto;align-items:center;gap:14px;
+  padding:10px 0;border-bottom:1px solid #ffffff12}
+.ng-row p {font-size:13px;margin-top:2px}
+.ng-row strong {line-height:1.24;display:block;overflow-wrap:anywhere}
+.ng-fit {display:inline-flex;align-items:center;color:var(--mint);font-size:13px;border-radius:7px;font-weight:700;
+  padding:4px 8px;background:#83f6c011;white-space:nowrap}
+.ng-poster {position:relative;display:grid;place-items:center;aspect-ratio:2/3;background:#254045;
+  border-radius:7px;overflow:hidden;width:100%;font-size:11px;text-align:center;overflow-wrap:anywhere;line-height:1.2}
+.ng-poster img {pointer-events:none}
+.ng-poster>span {position:absolute;inset:0;display:grid;place-items:center}
+.ng-meta {font-size:13px;color:#cbd1d4}
+.ng-meta .ng-kicker {margin:0}
+.ng-track {display:flex;gap:5px;margin:14px 0 22px}
+.ng-track i {flex:1;height:4px;background:#ffffff20;border-radius:8px}
+.ng-track .filled {background:var(--mint)}
+.ng-swipe {display:grid;grid-template-columns:37% minmax(0,1fr);align-items:center;gap:24px;touch-action:pan-y;
+  cursor:grab;user-select:none;-webkit-user-select:none;transition:transform .1s}
+.ng-swipe .ng-poster {border-radius:14px;font-size:18px}
+.ng-swipe .ng-summary {margin-top:16px;display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;
+  overflow:hidden;color:#e3e5e9;overflow-wrap:anywhere}
+.ng-votes {grid-template-columns:1.2fr 1fr 1.2fr;margin-top:24px}
+.ng-votes button {gap:7px;min-height:56px}
+.ng-votes .ng-no {color:#ffaaa3;background:#3e2328;border-color:#76454a}
+.ng-votes .ng-yes {color:#09271f;background:var(--mint);border-color:var(--mint)}
+.ng-help {min-height:46px}
+.ng-help .ng-hint {font-size:13px}
+.ng-winner {gap:22px;margin-top:14px}
+.ng-winner .ng-poster {width:29%;flex:none;font-size:16px;border-radius:12px}
+.ng-winner strong {display:block;margin:14px 0 2px;color:var(--gold)}
+.ng-winner .ng-text {padding:0;color:var(--mint)}
+.ng-lead {background:#ffc1420f;border-left:3px solid var(--gold);padding:0 12px}
+.ng-row .ng-tally {color:var(--mint)}
+.ng-tie {margin-top:16px}
+.ng-loading {text-align:center;padding-block:70px}
+@media (hover:hover) {
+  .ng-text:hover,.ng-share:hover {color:var(--gold)}
+  .ng-option:hover,.ng-number:hover,.ng-votes button:hover {border-color:var(--mint);transform:translateY(-1px)}
+}
+@media (max-width:760px) {
+  .night-invite {display:grid;grid-template-columns:1fr auto;gap:12px 6px;padding:16px}
+  .night-invite .primary {grid-column:1/-1;width:100%;min-height:44px}
+  .night-fan {grid-column:2;grid-row:1;transform:scale(.8);margin-right:-10px;width:88px}
+  .night-invite h2 {font-size:20px}
+  .night-invite p {font-size:13px}
+}
+@media (max-width:590px) {
+  .night-stage {padding:0 14px}
+  .ng-header {padding:9px 2px}
+  .ng-header strong {font-size:17px}
+  .ng-panel {padding:20px 16px}
+  .ng-size {gap:5px}
+  .ng-number {font-size:17px}
+  .ng-fields {gap:8px}
+  .ng-fields select {padding:0 6px;font-weight:500}
+  .ng-moods {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .ng-option {font-size:13px;padding:4px 8px;gap:6px;min-height:44px}
+  .ng-actions {gap:8px}
+  .ng-actions .primary {padding-inline:14px;font-size:14px}
+  .ng-links {justify-content:center;gap:0 10px}
+  .ng-row {gap:9px;grid-template-columns:38px minmax(0,1fr) auto;font-size:14px}
+  .ng-row p {font-size:12px}
+  .ng-fit {font-size:12px;padding:4px}
+  .ng-track {margin:12px 0 16px}
+  .ng-swipe {grid-template-columns:1fr;gap:16px;text-align:center}
+  .ng-swipe .ng-poster {width:min(62%,22dvh);margin:auto}
+  .ng-swipe .ng-summary {font-size:14px;text-align:left;margin-top:12px;-webkit-line-clamp:4}
+  .ng-swipe h1,.ng-winner h1 {font-size:23px}
+  .ng-swipe p,.ng-winner p {font-size:13px}
+  .ng-votes {gap:7px;margin-top:16px}
+  .ng-votes button {font-size:14px;gap:4px;min-height:50px}
+  .ng-winner {gap:14px;align-items:flex-start}
+  .ng-winner .ng-poster {width:32%}
+  .ng-winner strong {font-size:14px}
+  .ng-lead {padding:0 5px}
+}
+@media (prefers-reduced-motion:reduce){.ng-swipe {transition:none}}

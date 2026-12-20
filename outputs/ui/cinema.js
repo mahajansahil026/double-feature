@@ -27,7 +27,7 @@ export default function render({data, parentElement, setTriggerValue}) {
     return action.ratings || action.lists ? action : null;
   }
   const restoring = changes(saved,history);
-  if (restoring && !data.detail) {
+  if (restoring && !data.detail && !root.movieNight) {
     // Do not flash a fresh viewer's recommendations or accept input while restoring.
     root.innerHTML = '<div class="restoring" role="status">Restoring your movies…</div>';
     root.setAttribute('aria-busy', 'true');
@@ -363,6 +363,7 @@ export default function render({data, parentElement, setTriggerValue}) {
     <main>
       ${warning || listWarning ? `<div class="storage-warning" role="alert">${esc([...new Set([warning,listWarning].filter(Boolean))].join(' '))}</div>` : ''}
       ${view === 'home' ? spotlight() : ''}
+      ${view === 'home' && !data.finder.active ? nightBanner({hero, movies, artwork, icon}) : ''}
       ${data.ask && (view === 'ask' || (view === 'home' && !data.finder.active)) ? movieFinder() : ''}
       ${view === 'home' ? moodPicker() : ''}
       ${view === 'home' && !data.finder.active ? shortcuts() : ''}
@@ -372,11 +373,13 @@ export default function render({data, parentElement, setTriggerValue}) {
       ${view === 'home' ? (data.shelves.length ? `<div class="shelves">${data.shelves.map(shelf).join('')}</div>` : '')
         : view === 'ask' ? askResults() : results()}
     </main>
+    <section class="night-stage" aria-label="Group Movie Night" hidden></section>
     <footer>
       <section class="about" aria-labelledby="about-title">
         <h2 id="about-title">${logo}About Double Feature</h2>
         <p>Double Feature helps you find your next movie. Explore films released since 2000 from India, Japan, Hollywood and beyond.</p>
         <p>Describe a story in AI Movie Finder or browse trending films, hidden gems and new releases. Rate movies to get picks based on the genres, actors and directors you enjoy.</p>
+        <p>Playing with friends? Start Group Movie Night on Home and pass one phone around to choose a film together.</p>
         <p class="about-note">It’s free to use, with no sign-in required. ${warning || listWarning ? 'Changes may only last in this tab.' : 'Your ratings, watchlist and watched history are saved in this browser.'}</p>
       </section>
       <p class="developer-credit"><span>Developed by <strong>Sahil Mahajan</strong></span></p>
@@ -490,7 +493,7 @@ export default function render({data, parentElement, setTriggerValue}) {
   delete root.dataset.loadingFilm;
   function syncHistory(event) {
     if (event.type === 'storage' && event.key !== null && ![library.key,lists.key].includes(event.key)) return;
-    if (dialog.open || root.hasAttribute('aria-busy') || document.hidden) return;
+    if (root.movieNight || dialog.open || root.hasAttribute('aria-busy') || document.hidden) return;
     const action = changes(library.read(),lists.read());
     if (action) send(action);
   }
@@ -687,7 +690,10 @@ export default function render({data, parentElement, setTriggerValue}) {
     };
   }
 
+  const night = mountNight({root, data, languages, esc, icon, artwork, send,
+    onExit: () => syncHistory({type:'nightEnd'})});
   root.onclick = e => {
+    if (root.movieNight) return;
     const variants = dialog.querySelector('.video-links details[open]');
     if (variants && !e.target.closest('summary')) variants.open = false;
     if (e.target === dialog) {
@@ -698,7 +704,8 @@ export default function render({data, parentElement, setTriggerValue}) {
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     const d = b.dataset;
-    if ('ask' in d) ask(prompt.value);
+    if ('startNight' in d && !root.hasAttribute('aria-busy')) night();
+    else if ('ask' in d) ask(prompt.value);
     else if (d.example) ask(d.example);
     else if ('searchAgain' in d) {
       root.scrollIntoView({block:'start',behavior:'instant'});
@@ -764,6 +771,7 @@ export default function render({data, parentElement, setTriggerValue}) {
     showDetails(data.detail);
   }
   function shortcut(e) {
+    if (root.movieNight) return;
     if (dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.composedPath()[0].matches?.('select, input, textarea')) return;
     if (e.key === '/') {
       e.preventDefault();
