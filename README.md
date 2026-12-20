@@ -14,6 +14,16 @@ Swipe across **Similar movies** or use the row arrows. Open a suggestion to rate
 
 Explore includes Indian films, Japanese-language films from Japan and English-language films from the US. Choose Featured for a mix or select a country to browse by year, original language and page. New releases and popularity refresh from TMDB, with a six-hour cache that resets when the date changes.
 
+## Upcoming movies and release calendar
+
+Choose **Explore → Upcoming movies** or tap **Upcoming** on Home. India is selected first. **Next 30 days** covers tomorrow through day 30 in the selected country. Choose India, Japan or the United States, then filter by original language and cinema or digital release. The US uses Eastern time to decide when a new day starts.
+
+Open **Release calendar** to browse the rest of this month including today and the next six months. Choose a highlighted day to see its films. **All dates** shows the whole month again. The small numbers count loaded events. **Load more releases** checks more titles and can fill earlier dates too. Each batch covers up to 40 titles in TMDB popularity order. Confirmed dates are shown in chronological order.
+
+Open a film for details or choose **Add to calendar** to download a single all-day `.ics` file. Import it with a compatible calendar app. The file contains the title, release type, country, date and a TMDB movie link. It has no personal data, alarms or automatic updates. Check back before making plans.
+
+The app checks [regional TMDB release records](https://developer.themoviedb.org/reference/movie-release-dates) for limited cinema, cinema and digital dates. It combines same-day cinema openings but keeps a separate digital release. Digital may mean rental or purchase. For Indian subscription availability, use **My OTT platforms**. Schedules can change, dates can be missing and the service caches responses for up to an hour. Reopen Upcoming movies to request the latest available schedule. A failed lookup can be retried without losing earlier results. Calendar listings stay separate from search, ratings, watched history and recommendations.
+
 ## My OTT platforms in India
 
 On **Explore**, tap **My OTT platforms** or use the **My platforms** shortcut on Home. Pick one or more of the 16 listed services and tap **Show movies**. Any selected service can qualify a film. Each card shows the matching platforms. Open the poster for **Where to Watch** and check the listing before playing. Availability, subscription tiers and audio tracks can change. Double Feature never asks for your streaming passwords or checks your actual plan.
@@ -142,6 +152,6 @@ The app requests posters and cast portraits as they approach the screen. Movie s
 
 When a lookup fails, your rating still counts and the remaining signals guide recommendations. If a single collection fails, you can keep browsing the others and use **Try again**. A missing poster leaves the film title visible. **Search again** lets you edit an unsuccessful search. **Reset filters** returns an empty Explore selection to the defaults for its collection.
 
-Run the offline catalog, restoration, movie details, personalization, group ranking, subscription, dashboard, Movie Taste Match and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the browser tests with `node --test tests/ratings.test.cjs tests/night.test.cjs tests/watch.test.cjs tests/taste.test.cjs tests/match.test.cjs tests/streaming.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
+Run the offline catalog, restoration, movie details, personalization, group ranking, subscription, dashboard, Movie Taste Match, release calendar and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the browser tests with `node --test tests/ratings.test.cjs tests/night.test.cjs tests/watch.test.cjs tests/taste.test.cjs tests/match.test.cjs tests/streaming.test.cjs tests/releases.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
 
 The GitHub repository also preserves the separate MovieLens research scripts and results. For that work, install `requirements-research.txt` in a separate environment. The website uses only `requirements.txt`. MovieLens data credit goes to F. Maxwell Harper and Joseph A. Konstan (2015), [The MovieLens Datasets](https://doi.org/10.1145/2827872).

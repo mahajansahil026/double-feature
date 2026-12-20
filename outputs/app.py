@@ -12,6 +12,7 @@ import streamlit as st
 import discovery
 import movie_finder
 import movie_night
+import release_calendar
 import streaming
 import taste_match
 from personalization import profile, rank, selected_people, surprise_pick
@@ -37,6 +38,12 @@ def discovery_pool():
 
 
 @st.cache_resource
+def calendar_pool():
+    """A slow regional listing must not block discovery or OTT lookups."""
+    return ThreadPoolExecutor(max_workers=6, thread_name_prefix="movie-calendar")
+
+
+@st.cache_resource
 def optional_pool():
     """Keep optional lookups bounded even if several viewers rate movies at once."""
     return ThreadPoolExecutor(max_workers=8, thread_name_prefix="movie-credits")
@@ -56,6 +63,8 @@ def handle_action():
     kind = action.get("kind")
     state.revision += 1
     state.notice = ""
+    if state.view == "upcoming" and kind in ("rate", "lists"):
+        return
     if kind == "night" and state.view == "home" and type(action.get("roundId")) is int:
         state.night_request = {k: action.get(k, []) for k in ("players", "omit", "roundId")}
         state.film_path = []
@@ -127,6 +136,25 @@ def handle_action():
         state.surprises = []
         state.restore_warning = False
         state.notice = "All ratings cleared"
+        return
+    if kind == "upcoming":
+        raw = action.get("params")
+        params = release_calendar.settings(raw)
+        # During a month boundary, the selected month can be outside the other country's range.
+        if (params is None and state.view == "upcoming" and isinstance(raw, dict)
+                and raw.get("month") == state.calendar_params["month"] and raw.get("month")
+                and str(raw.get("market")) in release_calendar.REGIONS):
+            choices = release_calendar.months(release_calendar.local_day(raw["market"]))
+            params = release_calendar.settings(dict(raw, month=min(max(raw["month"], choices[0]), choices[-1])))
+        if params is not None:
+            state.calendar_params = params
+            state.pop("release_batch", None)
+            state.view = "upcoming"
+            state.ask_text = state.query = ""
+            state.page = 1
+        return
+    if kind in ("moreDates", "retryDates") and state.view == "upcoming":
+        state.date_action = kind
         return
     if kind == "streaming":
         params = streaming.settings(action.get("params"), date.today())
@@ -357,6 +385,7 @@ def make_catalog(today, token):
     taste_watched = []
     pair = None
     ott = None
+    schedule = None
     finder = None
     ask = {"filters": [], "mode": "", "warning": ""}
     languages = LANGUAGES
@@ -453,6 +482,17 @@ def make_catalog(today, token):
                 "title": spec.title if spec else "Your matches",
                 "description": spec.description if spec else "",
             }
+        elif state.view == "upcoming":
+            batch = state.get("release_batch")
+            market_day = release_calendar.local_day(state.calendar_params["market"])
+            action = state.pop("date_action", None)
+            if not batch or batch["today"] != market_day.isoformat() or action:
+                batch = release_calendar.load(state.calendar_params, token, calendar_pool(),
+                                              batch if action else None, day=market_day, retry=action == "retryDates")
+                state.release_batch = batch
+                state.calendar_params = batch["params"]
+            schedule = {k: v for k, v in batch.items() if k not in ("films", "unverified")}
+            visible.update(batch["films"])
         elif state.view == "streaming":
             ott = {"params": state.ott, "services": [
                 {"id": pid, "name": name, "logo": logo}
@@ -537,6 +577,7 @@ def make_catalog(today, token):
         "years": state.years, "query": state.query, "page": state.page, "pages": state.pages,
         "items": [m["id"] for m in items], "hero": hero, "shelves": shelves,
         "finder": finder, "tasteWatched": taste_watched, "pair": pair, "ott": ott,
+        "schedule": schedule,
         "ratedCount": len(rated), "errors": errors,
         "watchCount": len(watchlist), "watchedCount": len(watched),
         "listOrder": ",".join(f"{mid}:{item['list']}:{item['added']}" for mid, item in state.lists.items()),
@@ -571,17 +612,20 @@ def make_view(today, token):
         try:
             info = film_details(mid, film["original_language"], today, token)
             state.shown_metadata["features"] = features(info)
-            related = [m for m in info["related"] if m["id"] not in state.ratings
+            related = [] if state.view == "upcoming" else [m for m in info["related"] if m["id"] not in state.ratings
                        and state.lists.get(m["id"], {}).get("list") != "watched"][:10]
             if not film.get("overview") and info.get("overview"):
                 visible[mid] = dict(film, overview=info["overview"])
             visible.update({m["id"]: m for m in related})
             detail.update({k: v for k, v in info.items() if k not in ("signals", "related", "overview")},
                           related=[m["id"] for m in related])
-            if "watch" not in detail:
+            if state.view == "upcoming":
+                detail.pop("watch", None)
+            elif "watch" not in detail:
                 add_watch([detail], token, optional_pool())
         except requests.RequestException:
-            detail["error"] = "Extra details couldn’t load. You can still rate this movie."
+            detail["error"] = ("Extra details couldn’t load." if state.view == "upcoming"
+                               else "Extra details couldn’t load. You can still rate this movie.")
     night_result = None
     if request is not None:
         night_result = dict(movie_night.build(request, today, token, discovery_pool(), card),
@@ -646,9 +690,11 @@ def main():
     cinema = st.components.v2.component(
         "double_feature", html='<div id="df"></div>',
         css="\n".join((UI / name).read_text(encoding="utf-8")
-                      for name in ("cinema.css", "night.css", "watch.css", "taste.css", "match.css", "streaming.css")),
+                      for name in ("cinema.css", "night.css", "watch.css", "taste.css", "match.css", "streaming.css",
+                                   "releases.css")),
         js="\n".join((UI / name).read_text(encoding="utf-8")
-                     for name in ("ratings.js", "watch.js", "night.js", "taste.js", "match.js", "streaming.js", "cinema.js")),
+                     for name in ("ratings.js", "watch.js", "night.js", "taste.js", "match.js", "streaming.js",
+                                  "releases.js", "cinema.js")),
     )
     render_catalog(cinema, token)
 
