@@ -1,7 +1,7 @@
 """Regional releases for the calendar only. Never use these records in the playable catalog."""
 from calendar import monthrange
 from concurrent.futures import wait
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import requests
@@ -22,6 +22,49 @@ BATCH = 2
 
 def local_day(market):
     return datetime.now(ZoneInfo(ZONES[market])).date()
+
+
+def selected_event(batch, action):
+    """Use the server record only. Never accept a title, URL or file from a viewer."""
+    if not batch or type(action.get("id")) is not int:
+        return None
+    request = {key: action.get(key) for key in ("id", "date", "format")}
+    return next((item for item in batch["events"] if item == request), None)
+
+
+def _fold(line):
+    """Fold iCalendar lines at 75 octets without splitting UTF-8 characters."""
+    result = bytearray()
+    size = 0
+    for char in line:
+        encoded = char.encode("utf-8")
+        if size + len(encoded) > 75:
+            result.extend(b"\r\n ")
+            size = 1
+        result.extend(encoded)
+        size += len(encoded)
+    return bytes(result)
+
+
+def calendar_file(title, event, market):
+    day = date.fromisoformat(event["date"])
+    tag = event["format"].lower().replace(" ", "-")
+    name = f"double-feature-{event['id']}-{market}-{day}-{tag}.ics"
+    title = title.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+    title = "\\n".join(title.splitlines())
+    title = "".join(c if c.isprintable() else " " for c in title)
+    lines = [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Double Feature//Movie Releases//EN",
+        "CALSCALE:GREGORIAN", "BEGIN:VEVENT",
+        f"UID:{event['id']}-{market}-{day:%Y%m%d}-{tag}@double-feature-sahil.streamlit.app",
+        f"DTSTAMP:{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}",
+        f"DTSTART;VALUE=DATE:{day:%Y%m%d}", f"DTEND;VALUE=DATE:{day + timedelta(days=1):%Y%m%d}",
+        f"SUMMARY:{title} · {event['format']} ({REGIONS[market]})",
+        "DESCRIPTION:Double Feature · Release date from TMDB. Dates can change. This event won’t update automatically.",
+        f"URL:https://www.themoviedb.org/movie/{event['id']}",
+        "TRANSP:TRANSPARENT", "END:VEVENT", "END:VCALENDAR", "",
+    ]
+    return name, b"\r\n".join(map(_fold, lines))
 
 
 def months(today):

@@ -5,42 +5,6 @@ function releaseDay(stamp, offset=0) {
   return day;
 }
 
-function releaseFile(film, event, market, country, now=new Date()) {
-  const encode = text => String(text).replace(/\\/g,'\\\\').replace(/\r\n?|\n/g,'\\n')
-    .replace(/([;,])/g,'\\$1').replace(/[\x00-\x1f\x7f]/g,' ');
-  // iCalendar folds at 75 octets, including the continuation space.
-  const encoder = new TextEncoder();
-  function fold(line) {
-    let value='', count=0;
-    for (const symbol of line) {
-      const bytes=encoder.encode(symbol).length;
-      if(count+bytes>75) { value+='\r\n '; count=1; }
-      value+=symbol;
-      count+=bytes;
-    }
-    return value;
-  }
-  const day = event.date.replaceAll('-','');
-  const tomorrow = releaseDay(event.date,1).toISOString().slice(0,10).replaceAll('-','');
-  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Double Feature//Movie Releases//EN',
-    'CALSCALE:GREGORIAN','BEGIN:VEVENT',
-    `UID:${film.id}-${market}-${day}-${event.format.toLowerCase().replaceAll(' ','-')}@double-feature-sahil.streamlit.app`,
-    'DTSTAMP:'+now.toISOString().replace(/[-:]/g,'').split('.')[0]+'Z',
-    'DTSTART;VALUE=DATE:'+day,'DTEND;VALUE=DATE:'+tomorrow,
-    'SUMMARY:'+encode(`${film.title} · ${event.format} (${country})`),
-    'DESCRIPTION:'+encode('Double Feature · Release date from TMDB. Dates can change. This event won’t update automatically.'),
-    'URL:https://www.themoviedb.org/movie/'+film.id,
-    'TRANSP:TRANSPARENT','END:VEVENT','END:VCALENDAR',''].map(fold).join('\r\n');
-}
-
-// A direct file URL works in embedded browsers that ignore inline calendar data links.
-// A movie's details and its agenda entry share the same file until the page is replaced.
-function clearReleaseFiles(root) {
-  if(!root.releaseFiles) return;
-  for(const url of root.releaseFiles.values()) URL.revokeObjectURL(url);
-  delete root.releaseFiles;
-}
-
 function releasePlanner({root,data,movies,languages,icon,artwork,esc,send}) {
   const info=data.schedule;
   if (!info) return {html:()=>'<section class="results"><h1>Upcoming movies</h1><p>Release dates are unavailable right now.</p></section>'};
@@ -97,16 +61,10 @@ function releasePlanner({root,data,movies,languages,icon,artwork,esc,send}) {
   const formatTag=event=>`<span class="rl-tag${event.format==='Digital'?' rl-digital':''}">${esc(event.format)}</span>`;
   function download(event) {
     const movie=movies[event.id];
-    const name=`double-feature-${movie.id}-${market}-${event.date}-${event.format==='Digital'?'digital':'cinema'}.ics`;
-    const files=root.releaseFiles ||= new Map();
-    if(!files.has(name)) {
-      const blob=new Blob([releaseFile(movie,event,market,country)],{type:'text/calendar;charset=utf-8'});
-      files.set(name,URL.createObjectURL(blob));
-    }
-    return `<a class="rl-download" href="${esc(files.get(name))}" download="${name}"
-      aria-label="Add ${esc(movie.title)} to calendar, ${esc(event.format)}, ${display(event.date)}">${icon('release')}Add to calendar</a>`;
+    return `<button class="rl-download" data-plan="export" data-event="${event.id}" data-date="${event.date}"
+      data-format="${esc(event.format)}" aria-label="Add ${esc(movie.title)} to calendar, ${esc(event.format)}, ${display(event.date)}">
+      ${icon('release')}Add to calendar</button>`;
   }
-
   function entry(event) {
     const m=movies[event.id];
     const meta=[m.language,...m.genres.slice(0,2)].filter(Boolean).join(' · ');
@@ -177,6 +135,11 @@ function releasePlanner({root,data,movies,languages,icon,artwork,esc,send}) {
 
   function change(button) {
     const mode=button.dataset.plan;
+    if(mode==='export') {
+      const {event,date,format}=button.dataset;
+      send({kind:'exportDate',id:Number(event),date,format});
+      return;
+    }
     if(mode==='day'||mode==='all') {
       const stamp=button.dataset.day;
       if(!stamp || root.releaseDay===stamp) delete root.releaseDay;

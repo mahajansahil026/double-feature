@@ -4,6 +4,7 @@ import base64
 import os
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import date
+from html import escape
 from pathlib import Path
 
 import requests
@@ -136,6 +137,12 @@ def handle_action():
         state.surprises = []
         state.restore_warning = False
         state.notice = "All ratings cleared"
+        return
+    if kind == "exportDate" and state.view == "upcoming":
+        batch = state.get("release_batch")
+        event = release_calendar.selected_event(batch, action)
+        if event:
+            state.export_event = (batch["films"][event["id"]]["title"], event, batch["params"]["market"])
         return
     if kind == "upcoming":
         raw = action.get("params")
@@ -643,6 +650,21 @@ def make_view(today, token):
     }
 
 
+@st.dialog("Add to calendar")
+def export_release(title, event, market):
+    name, content = release_calendar.calendar_file(title, event, market)
+    day = date.fromisoformat(event["date"])
+    country = release_calendar.REGIONS[market]
+    st.html(f'<div style="font:600 18px/1.4 DM Sans,sans-serif;overflow-wrap:anywhere">'
+            f'{escape(title)}<br><span style="font-size:15px;color:#ffc142">'
+            f'{day:%A, %d %B %Y}</span></div>')
+    st.caption(f'{country} · {event["format"]} · All-day event')
+    st.download_button("Download calendar file (.ics)", content, file_name=name,
+                       mime="text/calendar", on_click="ignore", key="release_export", width="stretch")
+    st.caption("Open the file in your calendar app to save the date. Release dates can change. "
+               "This event won’t update automatically.")
+
+
 @st.fragment
 def render_catalog(cinema, token):
     # Keep the application shell and embedded font outside interactive reruns.
@@ -672,6 +694,9 @@ def render_catalog(cinema, token):
         with st.spinner("Loading movies…"):
             data = make_view(today, token)
     cinema(data=data, key="cinema", on_action_change=handle_action)
+    event = state.pop("export_event", None)
+    if event:
+        export_release(*event)
 
 
 def main():

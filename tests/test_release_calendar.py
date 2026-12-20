@@ -26,6 +26,39 @@ def movie(mid, **changes):
 
 
 class CalendarTests(unittest.TestCase):
+    def test_export_only_accepts_events_from_verified_batch(self):
+        event = {"id": 1, "date": "2028-02-29", "format": "Cinema"}
+        batch = {"events": [event]}
+        self.assertIs(cal.selected_event(batch, dict(event, title="tampered")), event)
+        for raw in [dict(event, id=True), dict(event, id=2), dict(event, format="Digital"),
+                    dict(event, date="2028-03-01"), {}]:
+            self.assertIsNone(cal.selected_event(batch, raw))
+
+    def test_export_all_day_bounds_uid_and_datetime(self):
+        event = {"id": 1, "date": "2028-02-29", "format": "Cinema"}
+        name, payload = cal.calendar_file("Film", event, "IN")
+        self.assertEqual(name, "double-feature-1-IN-2028-02-29-cinema.ics")
+        self.assertTrue(payload.startswith(b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"))
+        self.assertTrue(payload.endswith(b"END:VEVENT\r\nEND:VCALENDAR\r\n"))
+        self.assertRegex(payload, rb"DTSTAMP:\d{8}T\d{6}Z\r\n")
+        self.assertIn(b"DTSTART;VALUE=DATE:20280229\r\nDTEND;VALUE=DATE:20280301\r\n", payload)
+        self.assertIn("SUMMARY:Film · Cinema (India)", payload.decode())
+        for different, market in [(dict(event, format="Digital"), "IN"), (event, "JP")]:
+            other_name, other = cal.calendar_file("Film", different, market)
+            self.assertNotEqual(name, other_name)
+            self.assertNotEqual(payload.split(b"UID:")[1].splitlines()[0],
+                                other.split(b"UID:")[1].splitlines()[0])
+
+    def test_export_multilingual_folding_and_injection_safety(self):
+        title = "🎥 தமிழ் 映画 " * 11 + "A,B;\\C\r\nBEGIN:VEVENT"
+        _, data = cal.calendar_file(title, {"id": 8, "date": "2028-12-31", "format": "Cinema"}, "JP")
+        self.assertEqual(data.split(b"\r\n").count(b"BEGIN:VEVENT"), 1)
+        self.assertIn(b"DTEND;VALUE=DATE:20290101", data)
+        for line in data.split(b"\r\n"):
+            self.assertLessEqual(len(line), 75)
+            line.decode("utf-8")
+        self.assertIn(r"A\,B\;\\C\nBEGIN:VEVENT", data.decode().replace("\r\n ", ""))
+
     def test_validate_market_language_format_and_horizon(self):
         for code in cal.REGIONS:
             self.assertIsInstance(cal.local_day(code), date)
@@ -153,6 +186,11 @@ class CalendarTests(unittest.TestCase):
             self.assertEqual(schedule["events"], [{"id": 1, "date": tomorrow.isoformat(), "format": "Cinema"}])
             self.assertEqual(set(state["visible"]), {1})
             self.assertEqual((state["ratings"], state["lists"]), ({}, {}))
+            state["export_event"] = ("Film 1", schedule["events"][0], "IN")
+            app.run()
+            self.assertFalse(app.exception)
+            self.assertEqual(len(app.get("download_button")), 1)
+            self.assertNotIn("export_event", state)
             state["film_path"] = [state["visible"][1]]
             with patch.object(tm, "film_details", side_effect=requests.Timeout()):
                 app.run()

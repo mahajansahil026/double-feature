@@ -9,3 +9,12 @@
 [data-testid="stMainBlockContainer"] { padding: 0; max-width: none; }
 [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] { gap: 0; }
 [data-testid="stSpinner"] { padding: 24px 5vw; color: #ffca58; }
+.st-key-release_export button {
+  min-height: 46px;
+  border: 1px solid #ffc142;
+  border-radius: 12px;
+  color: #0c0c0e;
+  background: #ffc142;
+}
+.st-key-release_export button p { font: 700 15px/1.4 "DM Sans", sans-serif; color: #0c0c0e; }
+.st-key-release_export button:hover { background: #ffce68; border-color: #ffce68; }

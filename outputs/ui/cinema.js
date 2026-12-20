@@ -372,7 +372,6 @@ export default function render({data, parentElement, setTriggerValue}) {
   // Only replace the open dialog on a detail response. Keep the user's place,
   // carousel position and focus target intact, even if they closed it mid-load.
   const keepPage = data.detail && position === lastPosition && root.querySelector('.pending');
-  if (!keepPage) clearReleaseFiles(root);
   if (view !== 'taste') delete root.tasteSelection;
   if (view !== 'match') delete root.pairUI;
   const pairing = view === 'match' ? movieMatch({root,data,rows:saved.rows,languages,movies,movieCard,icon,esc,send}) : null;
@@ -745,7 +744,10 @@ export default function render({data, parentElement, setTriggerValue}) {
     const d = b.dataset;
     if ('startNight' in d && !root.hasAttribute('aria-busy')) night();
     else if ('releases' in d) send({kind:'upcoming',params:{}});
-    else if (planner && d.plan && !root.hasAttribute('aria-busy')) planner.change(b);
+    else if (planner && d.plan && !root.hasAttribute('aria-busy')) {
+      if (d.plan==='export' && dialog.open) dialog.close();
+      planner.change(b);
+    }
     else if (d.platforms) send({kind:'streaming',params:{source:d.platforms,
       ids:platformMemory.read().ids.filter(id=>data.platformIds.includes(id))}});
     else if (streaming && d.ott && !root.hasAttribute('aria-busy')) streaming.change(b);

@@ -4,12 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const code=fs.readFileSync(path.join(__dirname,'../outputs/ui/releases.js'),'utf8');
-const {resolveObjectURL}=require('node:buffer');
-const {releaseDay,releaseFile,releasePlanner,clearReleaseFiles}=vm.runInNewContext(
-  code+'\n({releaseDay,releaseFile,releasePlanner,clearReleaseFiles})',{TextEncoder,URL,Blob});
+const {releaseDay,releasePlanner}=vm.runInNewContext(
+  code+'\n({releaseDay,releasePlanner})');
 const movie={id:7,title:'Romeo & Juliet',language:'Tamil',genres:['Drama']};
 const event={id:7,date:'2028-02-29',format:'Cinema'};
-const now=new Date('2028-02-20T12:45:30.123Z');
 const clean=v=>JSON.parse(JSON.stringify(v));
 function planner(overrides={},root={}) {
   const actions=[];
@@ -25,46 +23,19 @@ test('calendar dates remain civil dates over leap days and New Year',()=>{
   assert.equal(releaseDay('2028-02-28',1).toISOString(),'2028-02-29T00:00:00.000Z');
   assert.equal(releaseDay('2028-12-31',1).toISOString(),'2029-01-01T00:00:00.000Z');
 });
-test('single all-day event uses exclusive end, UTC stamp and different digital UID',()=>{
-  const file=releaseFile(movie,event,'IN','India',now);
-  assert.ok(file.startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'));
-  assert.ok(file.endsWith('END:VEVENT\r\nEND:VCALENDAR\r\n'));
-  assert.ok(file.includes('DTSTAMP:20280220T124530Z\r\n'));
-  assert.ok(file.includes('DTSTART;VALUE=DATE:20280229\r\nDTEND;VALUE=DATE:20280301\r\n'));
-  assert.ok(file.includes('SUMMARY:Romeo & Juliet · Cinema (India)'));
-  const uid=f=>f.match(/^UID:(.*)$/m)[1];
-  assert.notEqual(uid(file),uid(releaseFile(movie,{...event,format:'Digital'},'IN','India',now)));
-  assert.notEqual(uid(file),uid(releaseFile(movie,event,'JP','Japan',now)));
-  assert.equal(uid(file),uid(releaseFile(movie,event,'IN','India')));
-});
-test('multilingual titles are escaped and folded without splitting characters or injecting events',()=>{
-  const title='🎥 தமிழ் 映画 '.repeat(11)+'A,B;\\C\r\nBEGIN:VEVENT';
-  const file=releaseFile({...movie,title},event,'IN','India',now);
-  assert.equal(file.match(/^BEGIN:VEVENT/gm).length,1);
-  for (const line of file.split('\r\n')) {
-    assert.ok(Buffer.byteLength(line,'utf8')<=75);
-    assert.equal(Buffer.from(line).toString(),line);
-  }
-  assert.ok(file.replaceAll('\r\n ','').includes('A\\,B\\;\\\\C\\nBEGIN:VEVENT'));
-});
-test('calendar labels, weekday alignment, disabled dates and local export',async()=>{
-  const root={},p=planner({},root),view=p.html();
+test('calendar labels, weekday alignment, disabled dates and export',()=>{
+  const p=planner(),view=p.html();
   assert.match(view,/Tuesday, 29 February 2028, 1 release/);
   assert.match(view,/<i><\/i><button data-plan="day" data-day="2028-02-01" disabled/);
   assert.match(view,/data-day="2028-02-28" disabled aria-current="date"/);
   assert.match(view,/aria-label="Previous month" disabled/);
   assert.match(view,/Romeo &amp; Juliet/);
-  assert.match(view,/download="double-feature-7-IN-2028-02-29-cinema.ics"/);
-  const uri=view.match(/href="(blob:[^"]+)"/)[1];
-  const blob=resolveObjectURL(uri);
-  assert.equal(blob.type,'text/calendar;charset=utf-8');
-  assert.equal((await blob.text()).replace(/^DTSTAMP:.*$/m,''),
-    releaseFile(movie,event,'IN','India').replace(/^DTSTAMP:.*$/m,''));
+  assert.match(view,/data-plan="export" data-event="7" data-date="2028-02-29"/);
   const details=p.detail(movie);
   assert.match(details,/Release dates in India/);
-  assert.ok(details.includes(uri));
-  clearReleaseFiles(root);
-  assert.equal(resolveObjectURL(uri),undefined);
+  assert.match(details,/data-plan="export"/);
+  p.change({dataset:{plan:'export',event:'7',date:event.date,format:'Cinema'}});
+  assert.deepEqual(p.actions,[{kind:'exportDate',...event}]);
   assert.doesNotMatch(view+details,/data-rate|data-list|data-watch|data-star/);
 });
 test('rapid filter changes are merged and changing month keeps language and region',()=>{
