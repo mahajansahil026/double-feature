@@ -33,6 +33,21 @@ class RequestTests(unittest.TestCase):
             with self.assertRaises(ai.Guidance):
                 ai.lookup(ai.parse("Like Jail", DAY), DAY, "")
 
+    def test_first_person_genre_preferences_are_not_titles(self):
+        p = ai.parse("I like Tamil action comedies from India after 2015", DAY)
+        self.assertEqual((p.title, p.language, p.country, p.include, p.start),
+                         ("", "ta", "IN", (28, 35), date(2016, 1, 1)))
+        self.assertEqual(ai.parse("We really like Japanese animation", DAY).include, (16,))
+        self.assertEqual(ai.parse("I like Jailer", DAY).title, "Jailer")
+        self.assertEqual(ai.parse('I like "American Gangster"', DAY).title, "American Gangster")
+
+    def test_preferences_and_comparisons_can_be_combined(self):
+        p = ai.parse("I like Tamil comedies like Jailer from India and no horror", DAY)
+        self.assertEqual((p.title, p.country, p.include, p.exclude), ("Jailer", "IN", (35,), (27,)))
+        p = ai.parse("Movies like Jailer from 2019 to 2022", DAY)
+        self.assertEqual((p.title, p.start.year, p.end.year), ("Jailer", 2019, 2022))
+        self.assertEqual(ai.parse("Movies like The Man from Earth", DAY).title, "The Man from Earth")
+
     def test_title_year_is_not_a_release_filter(self):
         p = ai.parse('A movie like "Jailer (2023)" in Tamil after 2018', DAY)
         self.assertEqual((p.title, p.start, p.end), ("Jailer (2023)", date(2019, 1, 1), DAY))

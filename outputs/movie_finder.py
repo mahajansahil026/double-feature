@@ -63,6 +63,16 @@ class Plan:
 
 
 def reference(text):
+    # A preference can introduce another comparison, e.g. "I like comedies like Jailer".
+    preference = re.match(r"^(?:i|we)\s+(?:(?:really|usually|generally|mostly)\s+)?like\s+", text, re.I)
+    if preference:
+        rest = text[preference.end():]
+        hint = rest.casefold()
+        if not rest.startswith(('"', '“')) and (
+            GENRE_RE.search(hint) or re.search(r"\b(?:movies?|films?|rom[ -]?coms?|like|similar to)\b", hint)
+            or any(re.search(r"\b" + re.escape(word) + r"\b", hint) for word in (*LANG, *COUNTRIES))
+        ):
+            text = rest
     match = re.search(r"(?<!would )(?<!'d )(?<!’d )(?<!feel )\b(?:like|similar to|in the style of)\s+", text, re.I)
     if not match:
         return "", text
@@ -72,8 +82,10 @@ def reference(text):
         title, end = quoted[1], quoted.end()
     else:
         languages = "|".join(map(re.escape, LANG))
+        countries = "|".join(map(re.escape, COUNTRIES))
         title = re.split(r"[,;!?]|\s+(?:with(?:out)?|but|except|under|less than|after|before|since|about|"
-                         rf"that|and (?=a |an |some )|in (?:{languages}))\b", tail, maxsplit=1, flags=re.I)[0]
+                         rf"that|and (?=a |an |some |no |without |under )|in (?:{languages})|"
+                         rf"from (?:{countries}|(?:19|20)\d\d))\b", tail, maxsplit=1, flags=re.I)[0]
         end = len(title)
     title = title.strip(" .\"'“”")
     if not title or len(title) > 85 or len(title.split()) > 12:
