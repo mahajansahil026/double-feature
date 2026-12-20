@@ -228,6 +228,8 @@ function mountNight({root,data,languages,esc,icon,artwork,send,onExit}) {
       button.setAttribute('aria-pressed',String(button===b));
   }
   stage.onchange=e=>{
+    // The main catalog also listens for select changes. Keep these turns local.
+    e.stopPropagation();
     const key=e.target.dataset.choice;
     if (game?.step==='choices' && (key==='language' || key==='genre'))
       game.prefs[game.player][key]=key==='genre'?Number(e.target.value):e.target.value;

@@ -4,8 +4,9 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {runInNewContext} = require('node:vm');
 const source = readFileSync(join(__dirname, '../outputs/ui/night.js'), 'utf8');
-const {newNight, receiveNight, resetVotes, lockBallot, outcome, decideTie, nightMessage} = runInNewContext(
-  source + '\n({newNight, receiveNight, resetVotes, lockBallot, outcome, decideTie, nightMessage})');
+const {newNight, mountNight, receiveNight, resetVotes, lockBallot, outcome, decideTie, nightMessage} = runInNewContext(
+  source + '\n({newNight, mountNight, receiveNight, resetVotes, lockBallot, outcome, decideTie, nightMessage})',
+  {clearTimeout,setTimeout});
 
 function group(size=2) {
   const game=newNight(size);
@@ -18,6 +19,29 @@ function lock(game,votes) {
   game.ballot=votes;
   assert.equal(lockBallot(game),true);
 }
+test('preference menus stay local and only the final selection requests a shortlist',()=>{
+  const stage={scrollIntoView(){},querySelector(){return null;}};
+  const root={querySelector:()=>stage,classList:{add(){}}};
+  const calls=[];
+  const start=mountNight({root,data:{nightGenres:{28:'Action'},finder:{moods:{}}},
+    languages:{ta:'Tamil'},icon:()=>'',esc:String,send:v=>calls.push(v)});
+  const tap=night=>stage.onclick({stopPropagation(){},target:{closest:()=>({dataset:{night}})}});
+  start();
+  tap('setup');
+  for (let i=0;i<3;i++) {
+    for(const [choice,value] of [['language','ta'],['genre','28']]) {
+      let isolated=false;
+      stage.onchange({target:{dataset:{choice},value},stopPropagation(){isolated=true;}});
+      assert.ok(isolated);
+    }
+    assert.equal(calls.length,0);
+    tap('next');
+  }
+  clearTimeout(root.nightTimeout);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].kind,'night');
+  assert.ok(calls[0].players.every(p=>p.language==='ta' && p.genre===28));
+});
 test('intermediate renders and stale replies do not interrupt a pending shortlist',()=>{
   const game=group();
   Object.assign(game,{step:'loading',roundId:2});

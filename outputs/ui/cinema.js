@@ -508,7 +508,7 @@ export default function render({data, parentElement, setTriggerValue}) {
   };
   root.onchange = e => {
     if (e.target.dataset.finder) updateFinder(e.target.dataset.finder,e.target.value);
-    else if (e.target.matches('select')) send({kind:'filter', key:e.target.dataset.key, value:e.target.value});
+    else if (e.target.matches('select[data-key]')) send({kind:'filter', key:e.target.dataset.key, value:e.target.value});
   };
   function ratingPanel(movie) {
     return `<div class="rate-panel"><div class="rating-label">Your rating <output></output></div>
