@@ -240,6 +240,18 @@ footer { margin: 55px var(--pad) 0; border-top: 1px solid var(--line); display: 
 footer img { width: 59px; }
 .results { padding: 44px var(--pad) 0; min-height: 72vh; }
 .results h1 { font-size: clamp(32px,3vw,54px); font-weight: 780; letter-spacing: -.045em; line-height: 1.15; overflow-wrap: anywhere; }
+.restoring { display: grid; place-items: center; min-height: 50dvh; color: var(--gold); }
+.storage-warning { color: #ffdc96; background: #332811; padding: 14px var(--pad); font-size: 14px; }
+.rating-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin: 14px 0; }
+.rating-tools .hint { margin: 0; max-width: 54ch; }
+.rating-tools button { min-height: 44px; font-size: 14px; padding-inline: 16px; }
+.save-hint { display: block; margin-top: 4px; }
+.confirm-clear h2 { font-size: 24px; }
+.confirm-clear p { margin: 12px 0 24px; color: #d3d3db; }
+.confirm-clear div { display: flex; gap: 12px; justify-content: end; flex-wrap: wrap; }
+.confirm-clear button { min-height: 44px; font-size: 14px; padding-inline: 14px; }
+.confirm-clear .primary { background: #ffaaa3; }
+.confirm-clear .primary:hover { background: #ffc3bb; }
 .grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(0,1fr)); gap: 28px var(--gap); margin-top: 30px; }
 .filters { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; margin-top: 26px; }
 .filters:has(label:nth-child(3):last-child) label:first-child { grid-column: span 2; }

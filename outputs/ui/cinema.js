@@ -2,6 +2,18 @@ export default function render({data, parentElement, setTriggerValue}) {
   const root = parentElement.querySelector('#df');
   if (!root || !data) return;
   const {movies, hero, view, filters} = data;
+  const library = root.ratingLibrary ||= ratingLibrary();
+  const saved = library.read();
+  const warning = saved.warning || (data.restoreWarning
+    ? 'Some ratings could not be restored. You can reset them in My ratings.' : '');
+  const restoring = !data.restoreWarning && library.differs(saved, data.ratingOrder);
+  if (restoring && !data.detail) {
+    // Do not flash a fresh viewer's recommendations or accept input while restoring.
+    root.innerHTML = '<div class="restoring" role="status">Restoring your ratings…</div>';
+    root.setAttribute('aria-busy', 'true');
+    const task = setTimeout(() => setTriggerValue('action', {kind:'restore', ratings:saved.rows}), 0);
+    return () => clearTimeout(task);
+  }
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[c]);
@@ -155,7 +167,12 @@ export default function render({data, parentElement, setTriggerValue}) {
     </div>` : '';
     return `<section class="results">
       <h1>${title}</h1>
-      ${view === 'rated' ? '<p class="hint">Ratings stay in this browser session. Select a movie to edit your rating.</p>' : ''}
+      ${view === 'rated' ? `<div class="rating-tools">
+        <p class="hint">${warning ? 'Select a movie to edit your rating.' :
+          'Ratings are saved in this browser. Anyone using this browser profile can see them.'}</p>
+        ${data.ratedCount || (warning && !saved.unavailable)
+          ? '<button class="secondary" data-clear>Clear all ratings</button>' : ''}
+        </div>` : ''}
       ${controls}
       ${data.items.length ? `<div class="grid">${data.items.map(id => movieCard(id, data.personalized)).join('')}</div>` :
         data.errors.length ? '' : `<div class="empty">${empty[view]}${recover}</div>`}
@@ -182,6 +199,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       </form>
     </header>
     <main>
+      ${warning ? `<div class="storage-warning" role="alert">${esc(warning)}</div>` : ''}
       ${view === 'home' ? spotlight() : ''}
       ${errors}
       ${view === 'home' && !data.shelves.length && !data.errors.length
@@ -189,11 +207,11 @@ export default function render({data, parentElement, setTriggerValue}) {
       ${view === 'home' ? `<div class="shelves">${data.shelves.map(shelf).join('')}</div>` : results()}
     </main>
     <footer><img alt="TMDB" loading="lazy" src="https://upload.wikimedia.org/wikipedia/commons/8/89/Tmdb.new.logo.svg">
-      <span>Double Feature 2.0 · This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+      <span>Double Feature 2.1 · This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
     </footer>
     <dialog aria-labelledby="film-title"></dialog>
     <div class="pending" role="status" hidden></div>
-    ${data.notice ? `<div class="toast" role="status">${icon('check')}${esc(data.notice)}</div>` : ''}
+    ${data.notice ? `<div class="toast" role="status">${warning ? 'Changes apply to this tab only' : icon('check') + esc(data.notice)}</div>` : ''}
   `;
   if (position !== lastPosition) root.scrollIntoView({block:'start',behavior:'instant'});
 
@@ -228,6 +246,18 @@ export default function render({data, parentElement, setTriggerValue}) {
   pending.hidden = true;
   root.removeAttribute('aria-busy');
   delete root.dataset.loadingFilm;
+  function syncHistory(event) {
+    if (event.type === 'storage' && event.key !== null && event.key !== library.key) return;
+    if (dialog.open || root.hasAttribute('aria-busy') || document.hidden) return;
+    const latest = library.read();
+    if (!data.restoreWarning && library.differs(latest, data.ratingOrder)) {
+      send({kind:'restore', ratings:latest.rows});
+    }
+  }
+  window.addEventListener('storage', syncHistory);
+  window.addEventListener('pageshow', syncHistory);
+  document.addEventListener('visibilitychange', syncHistory);
+  dialog.onclose = syncHistory;
   root.querySelector('form').onsubmit = e => {
     e.preventDefault();
     if (!search.value.trim() && view !== 'search') return search.focus();
@@ -238,7 +268,8 @@ export default function render({data, parentElement, setTriggerValue}) {
   };
   function ratingPanel(movie) {
     return `<div class="rate-panel"><div class="rating-label">Your rating <output></output></div>
-        <p class="hint">1–2 stars for fewer like this, 3 for neutral, 4–5 for more.</p>
+        <p class="hint">1–2 stars for fewer like this, 3 for neutral, 4–5 for more.
+          <span class="save-hint">${warning ? esc(warning) : 'Ratings save in this browser.'}</span></p>
         <div class="stars" role="group" aria-label="Your rating">
           ${[1,2,3,4,5].map(n=>`<button type="button" data-stars="${n}" aria-label="${n} ${n===1?'star':'stars'}">
             ${icon('star',true)}</button>`).join('')}
@@ -253,6 +284,15 @@ export default function render({data, parentElement, setTriggerValue}) {
   }
 
   const closeButton = `<button class="circle close" data-close aria-label="Close details">${icon('close')}</button>`;
+  function confirmClear() {
+    dialog.className = 'confirm-clear';
+    dialog.innerHTML = `<h2 id="film-title">Clear all ratings?</h2>
+      <p>This will delete your Double Feature ratings in this browser and reset your picks. You can’t undo this.</p>
+      <div><button class="secondary" data-close>Cancel</button>
+      <button class="primary" data-confirm-clear>Yes, clear all</button></div>`;
+    dialog.showModal();
+    dialog.querySelector('[data-close]').focus({preventScroll:true});
+  }
   function quickRate(id) {
     const movie = movies[id];
     dialog.dataset.id = id;
@@ -418,14 +458,24 @@ export default function render({data, parentElement, setTriggerValue}) {
       rail.scrollBy({left:Number(d.scroll)*rail.clientWidth,behavior:'smooth'});
     } else if ('close' in d) dialog.close();
     else if (root.hasAttribute('aria-busy') && !root.dataset.loadingFilm) return;
+    else if ('clear' in d) confirmClear();
+    else if ('confirmClear' in d) {
+      library.clear();
+      dialog.close();
+      send({kind:'clear'});
+    }
     else if (d.rate) quickRate(Number(d.rate));
     else if (d.open) requestFilm({kind:'details',id:Number(d.open),fromDetail:dialog.contains(b)});
     else if ('back' in d) requestFilm({kind:'back'});
     else if ('retryDetails' in d) requestFilm({kind:'retryDetails'});
     else if (d.stars) markStars(Number(d.stars));
     else if ('save' in d || 'remove' in d) {
+      const id = Number(dialog.dataset.id);
+      const stars = 'remove' in d ? 0 : Number(dialog.dataset.value);
+      // Save before awaiting the server. The viewer may close the tab immediately.
+      library.change(movies[id], stars);
       dialog.close();
-      send({kind:'rate',id:Number(dialog.dataset.id),stars:'remove' in d ? 0 : Number(dialog.dataset.value)});
+      send({kind:'rate',id,stars});
     }
   };
   if (root.nextAction) {
@@ -483,6 +533,10 @@ export default function render({data, parentElement, setTriggerValue}) {
   const toast = root.querySelector('.toast');
   const timer = toast ? setTimeout(()=>toast.remove(), 3400) : null;
   return () => {
+    window.removeEventListener('storage', syncHistory);
+    window.removeEventListener('pageshow', syncHistory);
+    document.removeEventListener('visibilitychange', syncHistory);
+    dialog.onclose = null;
     document.removeEventListener('keydown',shortcut);
     root.removeEventListener('error',onMissingImage,true);
     observer.disconnect();

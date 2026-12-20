@@ -1,4 +1,4 @@
-"""Double Feature website. All movie API requests and viewer state stay server-side."""
+"""Double Feature. Browser-owned ratings, session scoring and server-side TMDB calls."""
 
 import base64
 import os
@@ -12,7 +12,7 @@ import streamlit as st
 from personalization import profile, rank, selected_people
 from recent_movies import (
     COLLECTIONS, FEATURED, FIRST_YEAR, GENRES, LABELS, LANGUAGES, MARKETS, discover,
-    film_details, filmography, interleave, search_movies,
+    film_details, filmography, interleave, restored_ratings, search_movies,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -58,6 +58,19 @@ def handle_action():
     if kind == "retryDetails" and state.film_path:
         return
     state.film_path = []
+    if kind == "restore":
+        rows = action.get("ratings")
+        restored = restored_ratings(rows, date.today(), state.ratings)
+        state.restore_warning = restored is None or len(restored) != len(rows)
+        if restored is not None:
+            state.ratings = restored
+            state.refresh_favorites = True
+        return
+    if kind == "clear" and state.view == "rated":
+        state.ratings.clear()
+        state.restore_warning = False
+        state.notice = "All ratings cleared"
+        return
     if kind == "navigate" and action.get("view") in ("home", "explore", "rated"):
         state.view = action["view"]
         if action.get("collection") in OPTIONS:
@@ -138,6 +151,29 @@ def enrich_rating(state, today, token):
         pending.cancel()
 
 
+def refresh_favorites(ratings, today, token):
+    """Recover richer matches without one request for every film ever rated."""
+    ranked = sorted(reversed(list(ratings.values())), key=lambda r: -r["stars"])
+    candidates = [r for r in ranked if r["stars"] >= 4][:3]
+    candidates.extend([r for r in reversed(ranked) if r["stars"] <= 2][:1])
+    jobs = {}
+    for item in candidates:
+        if "signals" in item:
+            continue
+        movie = item["movie"]
+        job = optional_pool().submit(film_details, movie["id"], movie["original_language"], today, token)
+        jobs[job] = item
+    if jobs:
+        ready, pending = wait(jobs, timeout=2.5)
+        for job in pending:
+            job.cancel()
+        for job in ready:
+            try:
+                jobs[job].update(features(job.result()))
+            except requests.RequestException:
+                continue
+
+
 def matching_credits(weights, today, token):
     people = selected_people(weights)
     if not people:
@@ -179,6 +215,8 @@ def card(movie, ratings, full=False):
     return {
         "id": mid, "title": movie["title"], "language": LANGUAGES.get(code, code.upper()),
         "year": movie["release_date"][:4],
+        "date": movie["release_date"], "lang": code,
+        "genreIds": movie.get("genre_ids") or [], "countries": movie.get("origin_country") or [],
         **({"overview": movie.get("overview") or ""} if full else {}),
         "genres": [GENRES[g] for g in movie.get("genre_ids") or [] if g in GENRES],
         "poster": movie.get("poster_path"),
@@ -192,6 +230,8 @@ def make_catalog(today, token):
     state = st.session_state
     enrich_rating(state, today, token)
     ratings = state.ratings
+    if state.pop("refresh_favorites", False):
+        refresh_favorites(ratings, today, token)
     tastes = profile(ratings)
     personal = state.view == "home" or (
         state.view == "explore" and state.filters["sort"] == "For you")
@@ -289,6 +329,8 @@ def make_catalog(today, token):
         "years": state.years, "query": state.query, "page": state.page, "pages": state.pages,
         "items": [m["id"] for m in items], "hero": hero, "shelves": shelves,
         "ratedCount": len(rated), "errors": errors,
+        "ratingOrder": ",".join(f"{mid}:{item['stars']}" for mid, item in ratings.items()),
+        "restoreWarning": state.get("restore_warning", False),
         "reasons": {str(mid): reasons[str(mid)] for mid in visible if str(mid) in reasons},
         "personalized": personal and bool(tastes[0]),
     }
@@ -351,7 +393,7 @@ def render_catalog(cinema, token):
 
 
 def main():
-    st.set_page_config(page_title="Double Feature 2.0", page_icon="🎬", layout="wide")
+    st.set_page_config(page_title="Double Feature 2.1", page_icon="🎬", layout="wide")
     token = os.environ.get("TMDB_READ_TOKEN", "").strip()
     path = HERE.parent / "work" / "tmdb-token.txt"
     if not token and path.is_file():
@@ -366,7 +408,8 @@ def main():
     cinema = st.components.v2.component(
         "double_feature", html='<div id="df"></div>',
         css=(UI / "cinema.css").read_text(encoding="utf-8"),
-        js=(UI / "cinema.js").read_text(encoding="utf-8"),
+        js="\n".join((UI / name).read_text(encoding="utf-8")
+                     for name in ("ratings.js", "cinema.js")),
     )
     render_catalog(cinema, token)
 

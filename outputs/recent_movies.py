@@ -122,6 +122,45 @@ def filtered(movies, today, year=None, language=""):
     return result
 
 
+def restored_ratings(rows, today, previous):
+    """Rebuild an ordered profile from untrusted browser cards, never URLs or credits."""
+    if not isinstance(rows, list) or len(rows) > 2000:
+        return None
+    result = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        mid, stars = row.get("id"), row.get("stars")
+        code, released, title = row.get("lang"), row.get("date"), row.get("title")
+        if (type(mid) is not int or not 0 < mid <= 2147483647
+                or type(stars) is not int or not 1 <= stars <= 5
+                or not isinstance(code, str) or not re.fullmatch("[a-z]{2,3}", code)
+                or not isinstance(title, str) or not 0 < len(title) <= 512
+                or not isinstance(released, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", released)):
+            continue
+        movie = dict(id=mid, original_language=code, release_date=released, title=title)
+        if not eligible(movie, today):
+            continue
+        genres, origins = row.get("genres"), row.get("countries")
+        movie["genre_ids"] = [g for g in genres[:24] if type(g) is int and g in GENRES] if isinstance(genres, list) else []
+        movie["origin_country"] = [c for c in origins[:12] if isinstance(c, str) and
+                                   re.fullmatch("[A-Z]{2}", c)] if isinstance(origins, list) else []
+        for name in ("poster", "backdrop"):
+            path = row.get(name)
+            if isinstance(path, str) and re.fullmatch(r"/[a-zA-Z0-9_-]{1,160}\.(?:jpg|jpeg|png|webp)", path):
+                movie[name + "_path"] = path
+        score, overview = row.get("score"), row.get("overview")
+        if type(score) in (float, int) and 0 <= score <= 10:
+            movie["vote_average"] = score
+        if isinstance(overview, str):
+            movie["overview"] = overview[:1200]
+        # Keep features already fetched in this session when another tab edits a rating.
+        item = dict(previous.get(mid, {}), stars=stars, movie=movie, genres=movie["genre_ids"])
+        result.pop(mid, None)
+        result[mid] = item
+    return result
+
+
 def records(payload, section, key="results"):
     group = payload.get(section)
     rows = group.get(key) if isinstance(group, dict) else None

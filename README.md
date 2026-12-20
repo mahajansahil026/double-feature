@@ -1,4 +1,4 @@
-# Double Feature 2.0
+# Double Feature 2.1
 
 [Open Double Feature](https://double-feature-sahil.streamlit.app/) to browse, search and rate movies without creating a viewer account.
 
@@ -14,9 +14,17 @@ Swipe across **Similar movies** or use the row arrows. Open a suggestion to rate
 
 Explore includes Indian films, Japanese-language films from Japan and English-language films from the US. Choose Featured for a mix or select a country to browse by year, original language and page. New releases and popularity refresh from TMDB, with a six-hour cache that resets when the date changes.
 
+## Saved ratings
+
+Choose your stars and tap **Save rating**. Reopen the same link in the same browser profile on the same device to see your ratings and personalized picks. If you use WhatsApp, open the link in your usual browser each time. Private browsing, clearing site data or browser cleanup can erase your history. Anyone using the same browser profile can see or change it.
+
+Under **My ratings**, select a movie to edit or remove its rating. **Clear all ratings** asks for confirmation before resetting the list in this browser. Changes sync across open tabs. If storage is full or blocked, a warning appears and new changes may last only in the current tab.
+
+Double Feature uses one local storage entry, `double-feature:ratings:v1`, with star ratings and movie card details in rating order. There is no viewer account or ratings database. Opening the site sends this list to the Streamlit session for ranking. The server validates the entries, keeps viewer data out of shared caches and fetches public film information from TMDB. The app reads up to 2,000 entries or 2 million characters, subject to the browser's own storage limits.
+
 ## How recommendations work
 
-Ratings last for the current browser session. The highest rating of four or five stars takes the first spotlight slot, with ties going to the most recently rated film. **My ratings** lets you edit or remove ratings. Search can still find rated movies. Browse results omit them.
+The highest rating of four or five stars takes the first spotlight slot, with ties going to the most recently rated film. Search can still find rated movies. Browse results omit them. On return, all valid ratings contribute to exclusions and the taste profile. To keep startup responsive, cast and related-film details refresh for up to three favorites and one dislike. The exact recommendations may change between visits.
 
 | Your rating | Effect on the list |
 | --- | --- |
@@ -36,6 +44,6 @@ The app requests posters and cast portraits as they approach the screen. Movie s
 
 When a lookup fails, your rating still counts and the remaining signals guide recommendations. If a single collection fails, you can keep browsing the others and use **Try again**. A missing poster leaves the film title visible. **Search again** lets you edit an unsuccessful search. **Reset filters** returns an empty Explore selection to the defaults for its collection.
 
-Run the offline catalog, movie details, personalization and reliability checks from the project directory with `python -m unittest discover -s tests`. They use sample responses and require no token.
+Run the offline catalog, restoration, movie details, personalization and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the browser storage tests with `node --test tests/ratings.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
 
 The GitHub repository also preserves the separate MovieLens research scripts and results. For that work, install `requirements-research.txt` in a separate environment. The website uses only `requirements.txt`. MovieLens data credit goes to F. Maxwell Harper and Joseph A. Konstan (2015), [The MovieLens Datasets](https://doi.org/10.1145/2827872).
