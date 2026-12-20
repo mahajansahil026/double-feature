@@ -499,6 +499,57 @@ dialog.details {
 .toast .icon { color: var(--gold); }
 
 /* Mood discovery shares the poster grid and film dialog with the main catalog. */
+.ask-box {
+  margin: 14px var(--pad) 26px; padding: 22px 24px 19px; border-radius: 18px;
+  background: radial-gradient(ellipse at 4% 0%,#32244970,transparent 65%),#151419;
+  border: 1px solid #b89afe38;
+}
+.ask-box:first-child { margin-top: 32px; }
+.ask-header, .ask-header h2, .ask-field, .ask-summary, .ask-mode, .ask-filters,
+.ask-examples { display: flex; align-items: center; gap: 10px; }
+.ask-header { justify-content: space-between; }
+.ask-header h2 .icon, .ask-mode .icon { color: #c8acff; }
+.ask-reset, .ask-transfer, .ask-warning button { min-height: 44px; color: #d3bdff; gap: 5px; font-size: 14px; font-weight: 650; }
+.ask-field { margin-top: 14px; align-items: stretch; }
+.ask-field textarea {
+  flex: 1; min-width: 0; padding: 13px 16px; border-radius: 12px; min-height: 56px;
+  height: 56px; resize: vertical; background: #0f0e12; color: white; border: 1px solid #46434f;
+  font: inherit; line-height: 1.55; scroll-margin-block: 115px 90px;
+}
+.ask-field textarea:focus { border-color: #ceb4ff; outline: 2px solid #a285f12e; }
+.ask-field textarea::placeholder { color: #b3afbd; }
+.ask-field .primary { min-height: 48px; white-space: nowrap; }
+.ask-examples { flex-wrap: wrap; gap: 7px; margin-top: 13px; }
+.ask-examples button {
+  min-height: 36px; border: 1px solid #b998f433; background: #b998f40c;
+  color: #ddd0fc; border-radius: 18px; padding: 6px 14px; font-size: 13px; font-weight: 600;
+}
+.ask-examples button:hover { background: #b998f426; border-color: #b998f477; }
+.ask-hint, .ask-note { font-size: 13px; color: #b5b1c2; margin-top: 10px; }
+.ask-results { padding: 4px var(--pad) 28px; min-height: 55vh; }
+.ask-summary, .ask-filters { flex-wrap: wrap; }
+.ask-summary { justify-content: space-between; }
+.ask-summary h1 { font-size: clamp(24px,2.2vw,34px); letter-spacing: -.045em; }
+.ask-mode { gap: 6px; font-size: 13px; color: #d4beff; }
+.ask-filters { margin: 12px 0 8px; gap: 6px; }
+.ask-filters span { font-size: 13px; background: #ffbf4015; color: #ffd176; border-radius: 8px; padding: 6px 10px; overflow-wrap: anywhere; }
+.ask-message, .ask-warning { line-height: 1.5; margin-top: 16px; max-width: 67ch; overflow-wrap: anywhere; color: #d1ced9; }
+.ask-warning { color: #f1c989; }
+.ask-results .grid { margin-top: 22px; }
+@media (max-width: 730px) {
+  .ask-box, .ask-box:first-child { margin-block: 15px 6px; padding: 14px; border-radius: 14px; }
+  .ask-header h2 { gap: 7px; font-size: 20px; }
+  .ask-header h2 .icon { width: 21px; }
+  .ask-reset { font-size: 13px; gap: 0; }
+  .ask-field { flex-direction: column; gap: 9px; margin-top: 10px; }
+  .ask-field textarea { width: 100%; min-height: 80px; flex: auto; height: 80px; line-height: 1.35; font-size: 16px; padding: 8px 11px; }
+  .ask-field .primary { min-height: 44px; }
+  .ask-examples { margin-top: 8px; display: grid; grid-template-columns: .88fr 1.15fr 1fr; gap: 5px; }
+  .ask-examples button { font-size: 12px; padding: 5px; line-height: 1.2; border-radius: 10px; min-height: 44px; }
+  .ask-hint, .ask-note { font-size: 12px; }
+  .ask-results { padding-top: 15px; }
+  .ask-summary { gap: 5px; }
+}
 .mood-picker { padding: 8px var(--pad) 34px; scroll-margin-top: 14px; }
 @media (min-width: 731px) { .mood-picker:first-child { padding-top: 32px; } }
 .mood-head { display: flex; align-items: center; gap: 12px; }

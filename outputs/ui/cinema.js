@@ -78,7 +78,7 @@ export default function render({data, parentElement, setTriggerValue}) {
   const sections = data.sections || {};
   const section = view === 'explore' ? sections[filters.collection] : null;
   const nav = Object.entries(labels).map(([key, label]) =>
-    `<button data-view="${key}" ${key === view || (key === 'watchlist' && inLists) ? 'aria-current="page"' : ''}>
+    `<button data-view="${key}" ${key === view || (key === 'watchlist' && inLists) || (key === 'home' && view === 'ask') ? 'aria-current="page"' : ''}>
     ${icon(key === 'rated' ? 'star' : key)}${label}${key === 'rated' && data.ratedCount ?
       `<span class="count">${data.ratedCount}</span>` : ''}</button>`).join('');
 
@@ -188,6 +188,42 @@ export default function render({data, parentElement, setTriggerValue}) {
       <div class="current" aria-live="polite">${slide(0)}</div>${controls}</section>`;
   }
 
+  function movieFinder() {
+    const a = data.ask;
+    const active = view === 'ask';
+    return `<section class="ask-box" aria-labelledby="ask-title">
+      <div class="ask-header"><h2 id="ask-title">${icon('spark')}AI Movie Finder</h2>
+        ${active ? `<button data-view="home" class="ask-reset" aria-label="Back to home">${icon('left')}Home</button>` : ''}
+      </div>
+      <div class="ask-field">
+        <textarea rows="2" aria-label="Describe a movie in English" maxlength="300" enterkeyhint="search"
+          placeholder="Try a Tamil action comedy like Jailer with a powerful hero…">${esc(a.query)}</textarea>
+        <button class="primary" data-ask>${icon('search')}Find movies</button>
+      </div>
+      <div class="ask-examples" role="group" aria-label="Example requests">
+        ${Object.entries(a.examples).map(([title,text])=>`<button data-example="${esc(text)}"
+          title="${esc(text)}">${esc(title)}</button>`).join('')}
+      </div>
+      <p class="ask-hint" aria-live="polite">Describe the story in English. Add a language, year or time limit.</p>
+    </section>`;
+  }
+
+  function askResults() {
+    const a = data.ask;
+    return `<section class="ask-results">
+      <div class="ask-summary" role="status">
+        <h1>${data.items.length ? 'Your matches' : 'Refine your request'}</h1>
+        ${a.mode ? `<span class="ask-mode">${icon('spark')}${esc(a.mode)}</span>` : ''}
+      </div>
+      ${a.filters.length ? `<div class="ask-filters" aria-label="Applied filters">
+        ${a.filters.map(filter=>`<span>${esc(filter)}</span>`).join('')}</div>` : ''}
+      ${a.message ? `<p class="ask-message" role="status">${esc(a.message)}</p>` : ''}
+      ${a.warning ? `<p class="ask-warning" role="alert">${esc(a.warning)} <button data-retry>Try again</button></p>` : ''}
+      ${data.items.length ? `<p class="ask-note">Story and mood matches are estimates. Check age ratings before family viewing.</p>
+        <div class="grid">${data.items.map(id=>movieCard(id,true)).join('')}</div>` : ''}
+    </section>`;
+  }
+
   function moodPicker() {
     const f = data.finder;
     const options = (key, label, choices) => `<span class="select-wrap">
@@ -290,6 +326,7 @@ export default function render({data, parentElement, setTriggerValue}) {
     </div>` : '';
     return `<section class="results">
       <h1>${title}</h1>
+      ${view === 'search' ? `<button class="ask-transfer" data-example="${esc(data.query)}">${icon('spark')}Try this in AI Movie Finder</button>` : ''}
       ${section ? `<p class="feed-intro ${section.icon}">${icon(section.icon)}<span>${esc(section.description)}
         ${section.icon === 'gem' && data.personalized ? 'Sorted for your taste.' : ''}</span></p>` : ''}
       ${view === 'rated' ? `<div class="rating-tools">
@@ -307,7 +344,7 @@ export default function render({data, parentElement, setTriggerValue}) {
   const errors = data.errors.length ? `<div class="error" role="alert">
     ${data.errors.map(esc).join('<br>')}<button class="secondary" data-retry>Try again</button></div>` : '';
   const lastPosition = root.dataset.position;
-  const position = [view, data.page, data.query, ...Object.values(filters)].join('|');
+  const position = [view, data.page, data.query, data.ask?.query, ...Object.values(filters)].join('|');
   // Only replace the open dialog on a detail response. Keep the user's place,
   // carousel position and focus target intact, even if they closed it mid-load.
   const keepPage = data.detail && position === lastPosition && root.querySelector('.pending');
@@ -326,18 +363,20 @@ export default function render({data, parentElement, setTriggerValue}) {
     <main>
       ${warning || listWarning ? `<div class="storage-warning" role="alert">${esc([...new Set([warning,listWarning].filter(Boolean))].join(' '))}</div>` : ''}
       ${view === 'home' ? spotlight() : ''}
+      ${data.ask && (view === 'ask' || (view === 'home' && !data.finder.active)) ? movieFinder() : ''}
       ${view === 'home' ? moodPicker() : ''}
       ${view === 'home' && !data.finder.active ? shortcuts() : ''}
       ${errors}
       ${view === 'home' && !data.finder.active && !data.shelves.length && !data.errors.length
         ? '<div class="empty">No featured movies are available right now.<button class="primary" data-view="explore">Explore movies</button></div>' : ''}
-      ${view === 'home' ? (data.shelves.length ? `<div class="shelves">${data.shelves.map(shelf).join('')}</div>` : '') : results()}
+      ${view === 'home' ? (data.shelves.length ? `<div class="shelves">${data.shelves.map(shelf).join('')}</div>` : '')
+        : view === 'ask' ? askResults() : results()}
     </main>
     <footer>
       <section class="about" aria-labelledby="about-title">
         <h2 id="about-title">${logo}About Double Feature</h2>
         <p>Double Feature helps you find your next movie. Explore films released since 2000 from India, Japan, Hollywood and beyond.</p>
-        <p>Browse this week’s trending films, discover hidden gems and catch up on new releases. Rate movies to get picks based on the genres, actors and directors you enjoy.</p>
+        <p>Describe a story in AI Movie Finder or browse trending films, hidden gems and new releases. Rate movies to get picks based on the genres, actors and directors you enjoy.</p>
         <p class="about-note">It’s free to use, with no sign-in required. ${warning || listWarning ? 'Changes may only last in this tab.' : 'Your ratings, watchlist and watched history are saved in this browser.'}</p>
       </section>
       <p class="developer-credit"><span>Developed by <strong>Sahil Mahajan</strong></span></p>
@@ -371,6 +410,30 @@ export default function render({data, parentElement, setTriggerValue}) {
   }
 
   const search = root.querySelector('input');
+  const prompt = root.querySelector('.ask-field textarea');
+  function ask(text) {
+    if (!text.trim()) {
+      root.querySelector('.ask-hint').textContent = 'Type a movie idea or tap an example to start.';
+      prompt.focus();
+      return;
+    }
+    if (root.hasAttribute('aria-busy')) return;
+    if (prompt) {
+      prompt.value = text;
+      prompt.blur();
+      root.querySelector('.ask-hint').textContent = 'Comparing plots and checking filters. The first search may take a few seconds.';
+      root.querySelector('[data-ask]').disabled = true;
+    }
+    send({kind:'ask',query:text});
+  }
+  if (prompt) {
+    prompt.onkeydown = e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        ask(prompt.value);
+      }
+    };
+  }
   const dialog = root.querySelector('dialog');
   let slideIndex = Math.max(0, hero.indexOf(Number(root.querySelector('.cta [data-open]')?.dataset.open)));
   const searchSize = new ResizeObserver(() => {
@@ -416,6 +479,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       if (dialog.open || !root.hasAttribute('aria-busy')) return;
       pending.textContent = action.kind === 'rate' ? 'Updating your picks…'
         : action.kind === 'search' ? 'Searching movies…'
+        : action.kind === 'ask' ? 'Finding movies for you…'
         : action.kind === 'finder' ? 'Finding matches…' : 'Loading movies…';
       pending.hidden = false;
     }, 450);
@@ -634,7 +698,9 @@ export default function render({data, parentElement, setTriggerValue}) {
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     const d = b.dataset;
-    if ('searchAgain' in d) {
+    if ('ask' in d) ask(prompt.value);
+    else if (d.example) ask(d.example);
+    else if ('searchAgain' in d) {
       root.scrollIntoView({block:'start',behavior:'instant'});
       search.focus();
       search.select();
@@ -698,7 +764,7 @@ export default function render({data, parentElement, setTriggerValue}) {
     showDetails(data.detail);
   }
   function shortcut(e) {
-    if (dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.composedPath()[0].matches?.('select, input')) return;
+    if (dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.composedPath()[0].matches?.('select, input, textarea')) return;
     if (e.key === '/') {
       e.preventDefault();
       search.focus();

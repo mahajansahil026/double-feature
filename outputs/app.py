@@ -10,6 +10,7 @@ import requests
 import streamlit as st
 
 import discovery
+import movie_finder
 from personalization import profile, rank, selected_people, surprise_pick
 from recent_movies import (
     COLLECTIONS, FEATURED, FIRST_YEAR, GENRES, LABELS, LANGUAGES, MARKETS, discover,
@@ -121,12 +122,20 @@ def handle_action():
         return
     if kind == "navigate" and action.get("view") in ("home", "explore", "rated", "watchlist", "watched"):
         state.view = action["view"]
+        state.ask_text = ""
         if state.view == "home":
             state.finder = finder_settings()
         if action.get("collection") in OPTIONS:
             state.filters = filters(action["collection"])
         state.page = 1
+    elif kind == "ask" and isinstance(action.get("query"), str):
+        state.ask_text = " ".join(action["query"][:300].split())
+        state.view = "ask" if state.ask_text else "home"
+        state.finder = finder_settings()
+        state.query = ""
+        state.page = 1
     elif kind == "search" and isinstance(action.get("query"), str):
+        state.ask_text = ""
         query = str(action.get("query", ""))[:150].strip()
         state.query = query
         state.view = "search" if query else "home"
@@ -319,6 +328,7 @@ def make_catalog(today, token):
     hero = []
     items = []
     finder = None
+    ask = {"filters": [], "mode": "", "warning": ""}
     languages = LANGUAGES
     state.pages = 1
 
@@ -417,6 +427,12 @@ def make_catalog(today, token):
             items = rated
         elif state.view in ("watchlist", "watched"):
             items = [item["movie"] for item in reversed(state.lists.values()) if item["list"] == state.view]
+        elif state.view == "ask":
+            try:
+                items, reasons, ask = movie_finder.find(
+                    state.ask_text, today, token, discovery_pool(), ratings, watched)
+            except movie_finder.Guidance as error:
+                ask["message"] = str(error)
         elif state.view == "search":
             found, state.pages = search_movies(state.query, today, state.page, token)
             items = list(found.values())
@@ -459,6 +475,7 @@ def make_catalog(today, token):
         "view": state.view, "filters": state.filters,
         "collections": OPTIONS, "languages": languages, "sorts": SORTS,
         "sections": discovery.SECTIONS,
+        "ask": {**ask, "query": state.ask_text, "examples": movie_finder.EXAMPLES},
         "years": state.years, "query": state.query, "page": state.page, "pages": state.pages,
         "items": [m["id"] for m in items], "hero": hero, "shelves": shelves,
         "finder": finder,
@@ -521,6 +538,7 @@ def render_catalog(cinema, token):
     state.setdefault("view", "home")
     state.setdefault("revision", 0)
     state.setdefault("query", "")
+    state.setdefault("ask_text", "")
     state.setdefault("filters", filters("India"))
     state.setdefault("page", 1)
     state.setdefault("ratings", {})

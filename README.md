@@ -14,6 +14,22 @@ Swipe across **Similar movies** or use the row arrows. Open a suggestion to rate
 
 Explore includes Indian films, Japanese-language films from Japan and English-language films from the US. Choose Featured for a mix or select a country to browse by year, original language and page. New releases and popularity refresh from TMDB, with a six-hour cache that resets when the date changes.
 
+## AI Movie Finder
+
+On Home, scroll below the spotlight. Describe the movie you want in English and tap **Find movies**, or start with an example. Edit your request and submit it again to refine the results. The search field at the top still finds titles. Its results also offer a shortcut to the finder.
+
+- Try “A Tamil action movie like Jailer with comedy and a powerful hero”.
+- Try “Japanese animation with beautiful scenery and an emotional ending”.
+- Try “An English sci-fi thriller in space under 2 hours, no horror”.
+
+The finder shows the filters it recognized. It supports one original language, combinations of genres, excluded genres, selected countries of origin, years and upper runtime limits. For a comparison film, use **like** or **similar to**. Put longer titles and years in quotes, as in **like "Jailer (2023)"**. The named film, watched titles and rated films are excluded. Runtime limits use individual film details, skipping unknown lengths. Under two hours allows at most 119 minutes.
+
+The app retrieves up to three pages of TMDB candidates, plus related movies or an extra keyword page where relevant. It applies the recognized filters before ranking. The [MiniLM sentence encoder](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) compares the request with movie titles, genres and summaries. Text overlap, the comparison film, votes and your existing ratings also influence the ranking. The top 12 are eligible for display. Story details, moods and ending preferences are estimates. Check content and age ratings separately.
+
+The first request downloads the pinned tokenizer and a roughly 23 MB quantized ONNX model from Hugging Face. The app verifies both files and runs the model on the server CPU. No AI key, external inference service or GPU is needed. The initial download may take a few seconds. If the model is unavailable, the results label switches to **Keyword matching** and offers a retry. Other parts of the site do not require the model download.
+
+The app keeps the finder request in the current session. The encoder caches only public film descriptions and their vectors. TMDB receives catalog filters, recognized topic keywords and any comparison title needed for lookup. Hugging Face serves static model files. Finder requests are not saved to the browser’s ratings or lists.
+
 ## Trending Movies, Hidden Gems and New Releases
 
 On **Home**, tap a shortcut below the moods or choose **View all** beside a row. You can also pick a collection in **Explore**. Use **Original language** to narrow your choices. Bookmark any poster to save it for later. Movies you have rated or marked watched stay out of all three collections.
