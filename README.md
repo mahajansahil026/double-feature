@@ -14,6 +14,16 @@ Swipe across **Similar movies** or use the row arrows. Open a suggestion to rate
 
 Explore includes Indian films, Japanese-language films from Japan and English-language films from the US. Choose Featured for a mix or select a country to browse by year, original language and page. New releases and popularity refresh from TMDB, with a six-hour cache that resets when the date changes.
 
+## My OTT platforms in India
+
+On **Explore**, tap **My OTT platforms** or use the **My platforms** shortcut on Home. Pick one or more of the 16 listed services and tap **Show movies**. Any selected service can qualify a film. Each card shows the matching platforms. Open the poster for **Where to Watch** and check the listing before playing. Availability, subscription tiers and audio tracks can change. Double Feature never asks for your streaming passwords or checks your actual plan.
+
+Choose **Discover** for films you haven’t rated or marked watched. Filter by original language, genre and release year, then sort the current catalog by **For you**, **Most popular** or **Newest first**. Choose **My watchlist** to check movies you saved, including rated titles. You can also open **My lists → Watchlist → Check my platforms**. Other views, searches and shared links keep their usual scope.
+
+The browser stores only the confirmed provider IDs under `double-feature:platforms:v1`. Anyone using the same browser profile can see these choices. Blocked or full storage falls back to the current tab. **Reset filters** keeps your platforms. **Change platforms → Forget platforms** removes the saved selection without touching ratings, watchlist or watched history.
+
+Availability data comes from JustWatch via TMDB. The app uses [TMDB Discover](https://developer.themoviedb.org/reference/discover-movie) with the India watch region, selected provider IDs and subscription filter, then verifies each movie using [its India provider listings](https://developer.themoviedb.org/reference/movie-watch-providers). Only a matching subscription provider ID qualifies. Rentals, purchases, free offers and separate add-on channels cannot qualify a title. Catalog results and watchlists are checked in pages of up to 20 candidates, so a page can be short or empty. Use **Next** when available. Slow or unavailable listings are omitted with a retry option. Listings are cached for up to six hours.
+
 ## Movie Taste Match
 
 On **Home** or **My taste**, choose **Invite a friend**. Pick one to five genres and optionally up to three original languages. **Use my favorites** suggests the most frequent choices from four- and five-star ratings in this browser. Edit the choices before selecting **Create invite**. Review the link, then copy it, open a WhatsApp draft, or choose **Play on one phone**.
@@ -132,6 +142,6 @@ The app requests posters and cast portraits as they approach the screen. Movie s
 
 When a lookup fails, your rating still counts and the remaining signals guide recommendations. If a single collection fails, you can keep browsing the others and use **Try again**. A missing poster leaves the film title visible. **Search again** lets you edit an unsuccessful search. **Reset filters** returns an empty Explore selection to the defaults for its collection.
 
-Run the offline catalog, restoration, movie details, personalization, group ranking, availability, dashboard, Movie Taste Match and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the browser tests with `node --test tests/ratings.test.cjs tests/night.test.cjs tests/watch.test.cjs tests/taste.test.cjs tests/match.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
+Run the offline catalog, restoration, movie details, personalization, group ranking, subscription, dashboard, Movie Taste Match and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the browser tests with `node --test tests/ratings.test.cjs tests/night.test.cjs tests/watch.test.cjs tests/taste.test.cjs tests/match.test.cjs tests/streaming.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
 
 The GitHub repository also preserves the separate MovieLens research scripts and results. For that work, install `requirements-research.txt` in a separate environment. The website uses only `requirements.txt`. MovieLens data credit goes to F. Maxwell Harper and Joseph A. Konstan (2015), [The MovieLens Datasets](https://doi.org/10.1145/2827872).

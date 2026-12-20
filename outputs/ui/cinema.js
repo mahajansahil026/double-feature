@@ -53,6 +53,7 @@ export default function render({data, parentElement, setTriggerValue}) {
     watched: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM7.5 12l3 3 6-6',
     trend: 'M2 18 9 11l4 4 9-10m-7 0h7v7',
     taste: 'M4 19v-5m5 5V5m5 14v-9m5 9V3',
+    screen: 'M4 4h16q2 0 2 2v11q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM8 22h8M10 8l6 3.5-6 3.5z',
     share: 'M8 11l8-5m-8 7 8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0m14-7a3 3 0 1 1-6 0 3 3 0 1 1 6 0m0 14a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
     copy: 'M9 9h12v12H9zM15 5V3H3v12h2',
     gem: 'M2 9l5-6h10l5 6-10 12L2 9Zm0 0h20M8 9l4-6 4 6-4 12L8 9Z',
@@ -81,7 +82,7 @@ export default function render({data, parentElement, setTriggerValue}) {
   const sections = data.sections || {};
   const section = view === 'explore' ? sections[filters.collection] : null;
   const nav = Object.entries(labels).map(([key, label]) =>
-    `<button data-view="${key}" ${key === view || (key === 'watchlist' && inLists) || (key === 'home' && view === 'ask') ? 'aria-current="page"' : ''}>
+    `<button data-view="${key}" ${key === view || (key === 'watchlist' && inLists) || (key === 'home' && view === 'ask') || (key === 'explore' && view === 'streaming') ? 'aria-current="page"' : ''}>
     ${icon(key === 'rated' ? 'star' : key)}${label}${key === 'rated' && data.ratedCount ?
       `<span class="count">${data.ratedCount}</span>` : ''}</button>`).join('');
 
@@ -141,6 +142,7 @@ export default function render({data, parentElement, setTriggerValue}) {
         ${watched ? `<span class="watched-badge">${icon('watched')}Watched</span>` : ''}
       </span>
       <span class="movie-title">${esc(movie.title)}</span>
+      ${data.ott && !similar ? platformBadges(data.ott,id,esc) : ''}
       <span class="movie-meta">${movie.year} · ${esc(movie.language)}${movie.minutes ? ' · ' + duration(movie.minutes) : ''}</span>
       ${note ? `<span class="feed-note ${feed.icon}">${icon(feed.icon)}${esc(note)}</span>` : ''}
       ${reason?.[0] ? `<span class="reason" title="${esc(reason[1])}">${icon('spark')}<span>${esc(reason[0])}</span></span>` : ''}
@@ -263,6 +265,8 @@ export default function render({data, parentElement, setTriggerValue}) {
 
   function shortcuts() {
     return `<div class="discover-links" role="group" aria-label="Movie collections">
+      <button data-platforms="discover" class="ott-link" aria-label="My OTT platforms">${icon('screen')}
+        <span>My platforms</span>${icon('right')}</button>
       ${Object.entries(sections).map(([name,feed])=>`<button data-collection="${esc(name)}"
         class="${feed.icon}" aria-label="${esc(name)}">${icon(feed.icon)}
         <span>${esc(feed.short)}</span>${icon('right')}</button>`).join('')}
@@ -291,6 +295,11 @@ export default function render({data, parentElement, setTriggerValue}) {
         ${esc(names?.[value] || value || 'All years')}</option>`).join('')}
     </select>${icon('down')}</span></label>`;
   }
+
+  const platformMemory=root.platformMemory ||= platformStore();
+  const streaming=view==='streaming'?streamingView({root,data,store:platformMemory,movieCard,esc,icon,send}):null;
+  if(!streaming) delete root.ottDraft;
+  if(root.nextAction?.kind!=='streaming') delete root.ottPending;
 
   function results() {
     const title = view === 'search' ? `Results for “${esc(data.query)}”` : inLists ? 'My lists'
@@ -327,9 +336,11 @@ export default function render({data, parentElement, setTriggerValue}) {
       <span>Page ${data.page}</span>
       <button class="secondary" data-page="1" ${data.page >= data.pages ? 'disabled' : ''}>Next ${icon('right')}</button>
     </div>` : '';
+    if(streaming) return streaming.html(pages);
     return `<section class="results">
       ${view==='rated' || inLists ? `<div class="taste-entry"><h1>${title}</h1>
-        <button data-view="taste" aria-label="Open taste dashboard">${icon('taste')}My taste ${icon('right')}</button></div>` : `<h1>${title}</h1>`}
+        <button data-view="taste" aria-label="Open taste dashboard">${icon('taste')}My taste ${icon('right')}</button></div>` :
+        view==='explore'?`<div class="ott-row"><h1>${title}</h1><button class="ott-entry" data-platforms="discover">${icon('screen')}My OTT platforms ${icon('right')}</button></div>`:`<h1>${title}</h1>`}
       ${view === 'search' ? `<button class="ask-transfer" data-example="${esc(data.query)}">${icon('spark')}Try this in AI Movie Finder</button>` : ''}
       ${section ? `<p class="feed-intro ${section.icon}">${icon(section.icon)}<span>${esc(section.description)}
         ${section.icon === 'gem' && data.personalized ? 'Sorted for your taste.' : ''}</span></p>` : ''}
@@ -340,6 +351,7 @@ export default function render({data, parentElement, setTriggerValue}) {
           ? '<button class="secondary" data-clear>Clear all ratings</button>' : ''}
         </div>` : ''}
       ${controls}
+      ${view==='watchlist' && data.watchCount?`<button class="ott-entry" data-platforms="watchlist">${icon('screen')}Check my platforms ${icon('right')}</button>`:''}
       ${data.items.length ? `<div class="grid">${data.items.map(id => movieCard(id, data.personalized, false, section)).join('')}</div>` :
         data.errors.length ? '' : `<div class="empty">${empty[view]}${recover}</div>`}
       ${pages}</section>`;
@@ -348,7 +360,7 @@ export default function render({data, parentElement, setTriggerValue}) {
   const errors = data.errors.length ? `<div class="error" role="alert">
     ${data.errors.map(esc).join('<br>')}<button class="secondary" data-retry>Try again</button></div>` : '';
   const lastPosition = root.dataset.position;
-  const position = [view, data.pair?.code, data.page, data.query, data.ask?.query, ...Object.values(filters)].join('|');
+  const position = [view, data.pair?.code, data.ott?.params.source, data.ott?.params.ids.join(','), data.page, data.query, data.ask?.query, ...Object.values(filters)].join('|');
   // Only replace the open dialog on a detail response. Keep the user's place,
   // carousel position and focus target intact, even if they closed it mid-load.
   const keepPage = data.detail && position === lastPosition && root.querySelector('.pending');
@@ -390,6 +402,7 @@ export default function render({data, parentElement, setTriggerValue}) {
         <p>Playing with friends? Start Group Movie Night on Home and pass one phone around to choose a film together.</p>
         <p>Use Movie Taste Match to compare genres and languages with a friend. Send an invite, then share the result back. Anyone with a link can see the choices in it.</p>
         <p>Open a movie to see Where to Watch in India. Listings come from JustWatch via TMDB. Some services require a subscription, rental or purchase.</p>
+        <p>Open My OTT platforms in Explore to check Indian subscriptions for new picks or your watchlist. Your selected platforms are saved in this browser.</p>
         <p>My taste shows your favorite genres, original languages and release decades using the ratings and watched history in this browser.</p>
         <p class="about-note">It’s free to use, with no sign-in required. ${warning || listWarning ? 'Changes may only last in this tab.' : 'Your ratings, watchlist and watched history are saved in this browser.'}</p>
       </section>
@@ -478,7 +491,7 @@ export default function render({data, parentElement, setTriggerValue}) {
     }
     if (root.hasAttribute('aria-busy')) {
       // A viewer can dismiss a loading film and immediately start another action.
-      if (root.dataset.loadingFilm || ['search','navigate','filter','finder'].includes(action.kind)) {
+      if (root.dataset.loadingFilm || ['search','navigate','filter','finder','streaming'].includes(action.kind)) {
         root.nextAction = action;
       }
       return;
@@ -495,6 +508,7 @@ export default function render({data, parentElement, setTriggerValue}) {
         : action.kind === 'search' ? 'Searching movies…'
         : action.kind === 'ask' ? 'Finding movies for you…'
         : action.kind === 'match' ? 'Finding movies for both of you…'
+        : action.kind === 'streaming' || (view==='streaming' && ['page','retry'].includes(action.kind)) ? 'Checking India subscriptions…'
         : action.kind === 'finder' ? 'Finding matches…' : 'Loading movies…';
       pending.hidden = false;
     }, 450);
@@ -519,7 +533,8 @@ export default function render({data, parentElement, setTriggerValue}) {
     send({kind:'search', query:search.value});
   };
   root.onchange = e => {
-    if (e.target.dataset.finder) updateFinder(e.target.dataset.finder,e.target.value);
+    if (streaming && e.target.dataset.ottFilter) streaming.modify(e.target.dataset.ottFilter,e.target.value);
+    else if (e.target.dataset.finder) updateFinder(e.target.dataset.finder,e.target.value);
     else if (e.target.matches('select[data-key]')) send({kind:'filter', key:e.target.dataset.key, value:e.target.value});
   };
   function ratingPanel(movie) {
@@ -718,6 +733,9 @@ export default function render({data, parentElement, setTriggerValue}) {
     if (!b || b.disabled) return;
     const d = b.dataset;
     if ('startNight' in d && !root.hasAttribute('aria-busy')) night();
+    else if (d.platforms) send({kind:'streaming',params:{source:d.platforms,
+      ids:platformMemory.read().ids.filter(id=>data.platformIds.includes(id))}});
+    else if (streaming && d.ott && !root.hasAttribute('aria-busy')) streaming.change(b);
     else if (pairing && d.pair && !root.hasAttribute('aria-busy')) pairing.change(b);
     else if (dashboard && d.taste && !root.hasAttribute('aria-busy')) {
       root.querySelectorAll('.taste-body img[data-src]').forEach(img => images?.unobserve(img));

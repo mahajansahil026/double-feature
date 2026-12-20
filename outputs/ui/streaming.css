@@ -1,0 +1,128 @@
+/* Subscription discovery for India */
+.discover-links {grid-template-columns:repeat(4,minmax(0,1fr))}
+.ott-link {--accent:#8be5d3}
+.ott-entry,.ott-row,.ott-services button,.ott-summary,.ott-summary span,.ott-selected,.ott-label,
+.ott-actions,.ott-tabs,.ott-text,.ott-badges,.ott-badges>span {display:flex;align-items:center;gap:10px}
+.ott-row,.ott-selected {justify-content:space-between;flex-wrap:wrap}
+.ott-entry,.ott-tabs,.ott-selected,.ott-picker {border-radius:16px;border:1px solid #324647}
+.ott-entry {
+  padding:0 16px;font-weight:680;font-size:15px;min-height:46px;background:#132725;
+  color:#9af1d9;border-radius:12px
+}
+.ott-entry .icon:last-child {width:16px}
+.list-privacy+.ott-entry {margin-top:16px}
+.ott-page {--mint:#93ead6;max-width:1660px;margin:auto;padding-top:32px}
+.ott-label {color:var(--mint);text-transform:uppercase;font-size:12px;font-weight:750;letter-spacing:1.6px;gap:7px;margin-bottom:6px}
+.ott-page p {font-size:15px;line-height:1.55;color:#c2c4cd;margin-top:6px}
+.ott-page .ott-info {font-size:14px;color:#b5b5c0;margin-top:12px}
+.ott-page .ott-foot {font-size:13px;color:#b5b5c0;margin-top:28px}
+.ott-picker,.ott-selected {
+  margin-top:22px;background:radial-gradient(ellipse at top left,#1b444560,transparent 68%),#15161b;
+  padding:clamp(18px,2.2vw,34px);border-radius:22px
+}
+.ott-page h2 {font-size:clamp(21px,2vw,30px)}
+.ott-page h2:focus {outline:none}
+.ott-picker .ott-row span {font-size:14px;color:var(--mint);font-weight:680}
+.ott-services {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0
+}
+.ott-services button {
+  position:relative;justify-content:flex-start;text-align:left;
+  background:#202027;border:1px solid #383942;border-radius:14px;min-height:78px;
+  font-size:16px;font-weight:700;line-height:1.22;padding:12px 14px
+}
+.ott-services img,.ott-summary img,.ott-badges img {flex:none;border-radius:8px;object-fit:cover;background:#18191e}
+.ott-services img {width:42px;height:42px;border-radius:10px}
+.ott-services i {flex:none;display:grid;place-items:center;margin-left:auto;width:20px;height:20px;border:1.5px solid #686872;border-radius:50%}
+.ott-services i .icon {width:14px;height:14px;stroke-width:3;visibility:hidden}
+.ott-services button[aria-pressed=true] {border-color:var(--mint);background:#183230;box-shadow:inset 0 0 0 1px #93ead633}
+.ott-services [aria-pressed=true] i {background:var(--mint);border-color:var(--mint);color:#102522}
+.ott-services [aria-pressed=true] i .icon {visibility:visible}
+.ott-actions {gap:10px 18px;flex-wrap:wrap}
+.ott-text {min-height:44px;color:var(--mint);font-weight:680;font-size:14px}
+.ott-actions .ott-forget {color:#d2cbd1;margin-left:auto}
+.ott-page .ott-save {font-size:13px;margin-top:14px;color:#b3b7bf}
+.ott-selected {padding:14px 20px;gap:0 18px;border-radius:15px}
+.ott-summary {flex:1;flex-wrap:wrap;gap:10px 20px}
+.ott-summary span {min-height:42px;font-weight:690}
+.ott-summary img {width:30px;height:30px}
+.ott-top {margin:22px 0 12px}
+.ott-tabs {background:#1a1a1e;gap:3px;border:1px solid #343438;padding:4px;border-radius:13px}
+.ott-tabs button {font-size:14px;font-weight:690;padding:0 18px;min-height:41px;border-radius:9px;color:#c3c5d2}
+.ott-tabs [aria-pressed=true] {background:var(--mint);color:#102521}
+.ott-filters {margin:16px 0 30px}
+.ott-content .grid {margin-top:21px}
+.ott-badges {flex-wrap:wrap;gap:4px 10px;margin:5px 0 4px;font-size:13px;color:var(--mint)}
+.ott-badges>span {gap:5px;line-height:1.35;text-align:left}
+.ott-badges img {width:19px;height:19px;border-radius:5px}
+.ott-empty,.ott-warning {background:#1b1c21;border-radius:14px;margin:14px 0 20px;padding:20px;color:#dddde8}
+.ott-warning {padding:10px 16px;background:#312918;color:#ffe2a4}
+.ott-warning button {display:inline-flex;margin-left:8px}
+@media(hover:hover){
+  .ott-services button:not([aria-pressed=true]):hover,.ott-entry:hover {background:#223333;border-color:#7bbfb1}
+  .ott-text:hover {text-decoration:underline}
+}
+@media(max-width:1120px) {
+  .ott-services {gap:10px}
+  .ott-services button {font-size:14px;padding:12px 10px;gap:8px}
+  .ott-services img {width:35px;height:35px}
+  .discover-links button {padding-inline:10px;gap:7px;font-size:14px}
+}
+@media(max-width:900px) {
+  .ott-services {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .discover-links {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:730px) {
+  .discover-links button {flex-direction:row;justify-content:flex-start;padding-inline:13px;min-height:48px}
+  .ott-row {gap:10px}
+  .ott-entry {padding-inline:12px;font-size:14px;gap:6px}
+  .ott-page {padding-top:20px}
+  .ott-page p,.ott-page .ott-info {font-size:13px}
+  .ott-page .secondary {font-size:14px;padding-inline:12px;min-height:44px}
+  .ott-page .ott-label {font-size:11px}
+  .ott-selected {margin-top:14px;padding:12px 14px}
+  .ott-summary {gap:5px 14px;flex:1 1 auto}
+  .ott-summary span {font-size:14px;gap:7px;min-height:35px}
+  .ott-summary img {width:25px;height:25px}
+  .ott-top {margin-top:14px;gap:6px}
+  .ott-tabs button {padding-inline:12px;min-height:44px}
+  .ott-filters {margin:10px 0 22px}
+  .ott-filters select {font-size:14px;padding-left:9px;padding-right:25px;min-height:44px}
+  .ott-filters .icon {right:6px}
+  .ott-picker {padding:14px;margin-top:16px;border-radius:16px}
+  .ott-picker .ott-row span {font-size:13px}
+  .ott-picker h2 {font-size:19px}
+  .ott-services {gap:8px;margin:14px 0}
+  .ott-services button {min-height:64px;font-size:13px}
+  .ott-services img {width:30px;height:30px;border-radius:7px}
+  .ott-services i {width:16px;height:16px}
+  .ott-services i .icon {width:12px;height:12px}
+  .ott-actions {gap:5px 15px}
+  .ott-actions .primary {flex:1;min-width:135px;padding:0 11px;font-size:14px}
+  .ott-page .pages {gap:12px;font-size:14px}
+  .ott-badges {font-size:12px}
+}
+@media(max-width:590px) {
+  .ott-actions {position:sticky;bottom:0;z-index:1;background:#16191e;padding:9px 5px;border-radius:10px;box-shadow:0 -5px 12px #12141780}
+  .ott-services button {scroll-margin-bottom:126px}
+  .ott-services {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ott-services button {min-height:60px;padding:8px;gap:6px;border-radius:11px}
+  .ott-services button span {overflow-wrap:anywhere}
+}
+@media(max-width:390px) {
+  .ott-page h1 {font-size:clamp(25px,7.7vw,30px)}
+  .ott-page>.ott-row>.secondary .icon {display:none}
+  .ott-picker {padding:12px}
+  .ott-filters select {padding-left:7px;font-size:13px}
+  .ott-row>.secondary {padding-inline:10px;font-size:13px;gap:4px}
+  .ott-entry .icon:last-child {display:none}
+  .ott-services img {width:25px;height:25px}
+  .ott-picker .ott-services button {padding-inline:6px;gap:5px;font-size:12px}
+  .ott-services i {position:absolute;right:-3px;top:-3px;display:none}
+  .ott-services [aria-pressed=true] i {display:grid}
+  .ott-tabs button {padding-inline:8px;font-size:13px}
+  .ott-text {font-size:13px}
+  .ott-page .pages {gap:8px}
+  .ott-page .pages button {padding-inline:8px}
+  .discover-links button {padding-inline:7px;font-size:13px}
+}

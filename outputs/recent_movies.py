@@ -381,7 +381,10 @@ def india_watch(payload, mid):
             logo = row.get("logo_path")
             if not isinstance(logo, str) or not re.fullmatch(r"/[\w-]+\.(?:png|jpe?g|webp)", logo, re.I):
                 logo = ""
-            offers.append({"name": name, "logo": logo})
+            offer = {"name": name, "logo": logo}
+            if key == "flatrate":
+                offer["id"] = pid
+            offers.append(offer)
         if offers:
             groups.append({"label": label, "offers": offers})
     if incomplete and not groups:
@@ -495,7 +498,8 @@ def search_movies(query, today, page, _token):
 
 
 @st.cache_data(ttl=21600, max_entries=512, show_spinner=False)
-def discover(country, language, year, newest, page, today, _token, *, mood="", minutes=""):
+def discover(country, language, year, newest, page, today, _token, *, mood="", minutes="",
+             providers=(), genre=0):
     start = date(year or FIRST_YEAR, 1, 1)
     end = min(today, date(year or today.year, 12, 31))
     params = {
@@ -509,6 +513,11 @@ def discover(country, language, year, newest, page, today, _token, *, mood="", m
         params["with_origin_country"] = country
     if language:
         params["with_original_language"] = language
+    if providers:
+        params.update(watch_region="IN", with_watch_monetization_types="flatrate",
+                      with_watch_providers="|".join(map(str, providers)))
+        if genre:
+            params["with_genres"] = str(genre)
     if mood:
         spec = MOODS[mood]
         params["with_genres"] = "|".join(map(str, spec.include))
