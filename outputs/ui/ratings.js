@@ -1,10 +1,12 @@
-// One versioned key on this app's origin. Only viewer actions write to it.
+// Independent versioned keys. Only viewer actions write to storage.
 // Injecting the storage provider lets the failure paths run in offline tests.
-function ratingLibrary(getStore = () => window.localStorage) {
-  const key = 'double-feature:ratings:v1';
+function ratingLibrary(getStore = () => window.localStorage, mode = 'ratings') {
+  const lists = mode === 'lists';
+  const key = lists ? 'double-feature:lists:v1' : 'double-feature:ratings:v1';
   const blocked = 'Browser storage is unavailable. Changes will last only in this tab.';
   const full = 'Browser storage is full. Recent changes will last only in this tab.';
-  const damaged = 'Some saved ratings could not be read. Clear all ratings to reset storage.';
+  const damaged = lists ? 'Some saved movies could not be read. Changes to lists will last only in this tab.'
+    : 'Some saved ratings could not be read. Clear all ratings to reset storage.';
   let temporary = null;
   let lastStoredValue;
 
@@ -28,13 +30,16 @@ function ratingLibrary(getStore = () => window.localStorage) {
       const valid = new Map();
       for (const row of list) {
         if (!Number.isInteger(row?.id) || row.id < 1 || row.id > 2147483647 ||
-            !Number.isInteger(row.stars) || row.stars < 1 || row.stars > 5 ||
+            (lists ? !['watchlist','watched'].includes(row.list) || !Number.isSafeInteger(row.added) ||
+              row.added < 1 || row.added > 8640000000000000 :
+              !Number.isInteger(row.stars) || row.stars < 1 || row.stars > 5) ||
             typeof row.title !== 'string' || !row.title.trim() || row.title.length > 512 ||
             typeof row.lang !== 'string' || !/^[a-z]{2,3}$/.test(row.lang) ||
             typeof row.date !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(row.date)) continue;
         valid.delete(row.id);
         const {id, stars, title, date, lang, genres, countries, poster, backdrop, score, overview} = row;
-        valid.set(id, {id, stars, title, date, lang, genres, countries, poster, backdrop, score, overview});
+        const status = lists ? {list:row.list, added:row.added} : {stars};
+        valid.set(id, {id, ...status, title, date, lang, genres, countries, poster, backdrop, score, overview});
       }
       return {rows: [...valid.values()], warning: valid.size === list.length ? '' : damaged};
     } catch {
@@ -42,13 +47,21 @@ function ratingLibrary(getStore = () => window.localStorage) {
     }
   }
 
-  function change(movie, stars) {
+  function change(movie, value, added = Date.now(), expected) {
     // Read again at tap time so a stale tab cannot overwrite a newer list.
     const saved = read();
+    if (lists) {
+      if (!['watchlist','watched',''].includes(value)) return 'invalid';
+      const previous = saved.rows.find(row => row.id === movie.id);
+      // A film may have moved to history while this dialog was open in another tab.
+      if (expected !== undefined && expected !== (previous?.list || '')) return 'stale';
+      if (!previous && value && saved.rows.length >= 2000) return 'limit';
+    }
     const rows = saved.rows.filter(row => row.id !== movie.id);
-    if (stars) {
+    if (value) {
+      const status = lists ? {list:value, added} : {stars:value};
       rows.push({
-        id: movie.id, stars, title: movie.title.slice(0, 512),
+        id: movie.id, ...status, title: movie.title.slice(0, 512),
         date: movie.date, lang: movie.lang, genres: movie.genreIds,
         countries: movie.countries, poster: movie.poster, backdrop: movie.backdrop,
         score: movie.score, overview: (movie.overview || '').slice(0, 1200)
@@ -83,7 +96,8 @@ function ratingLibrary(getStore = () => window.localStorage) {
   }
 
   function differs(snapshot, order) {
-    return !snapshot.unavailable && snapshot.rows.map(r => r.id + ':' + r.stars).join(',') !== order;
+    return !snapshot.unavailable && snapshot.rows.map(r =>
+      r.id + ':' + (lists ? r.list + ':' + r.added : r.stars)).join(',') !== order;
   }
   return {key, read, change, clear, differs};
 }

@@ -19,6 +19,70 @@ const film = {id: 1, title: 'படம்', date: '2023-01-01', lang: 'ta',
   genreIds: [28], countries: ['IN'], overview: 'A story', privateField: 'omit'};
 const other = {...film, id: 2, title: '映画', lang: 'ja'};
 
+test('movie lists have a separate key and do not change old ratings', () => {
+  const store = memory(), ratings = library(() => store), lists = library(() => store, 'lists');
+  ratings.change(film, 5);
+  const old = store.getItem(ratings.key);
+  lists.change(film, 'watchlist', 10);
+  lists.change(other, 'watchlist', 11);
+  lists.change(film, 'watched', 12);
+  const reopened = library(() => store, 'lists');
+  assert.equal(reopened.differs(reopened.read(), '2:watchlist:11,1:watched:12'), false);
+  assert.equal(reopened.read().rows[1].title, film.title);
+  assert.equal(reopened.read().rows[1].stars, undefined);
+  assert.equal(reopened.read().rows[1].privateField, undefined);
+  reopened.change(film, '');
+  assert.equal(store.getItem(ratings.key), old);
+  ratings.clear();
+  assert.equal(lists.differs(lists.read(), '2:watchlist:11'), false);
+});
+
+test('a stale tab cannot remove a movie that just moved into history', () => {
+  const store = memory(), a = library(() => store, 'lists'), b = library(() => store, 'lists');
+  a.change(film, 'watchlist', 10);
+  b.change(other, 'watchlist', 20);
+  a.change(film, 'watched', 30, 'watchlist');
+  assert.equal(b.change(film, '', 40, 'watchlist'), 'stale');
+  assert.equal(b.differs(b.read(), '2:watchlist:20,1:watched:30'), false);
+  b.change(film, '', 50, 'watched');
+  a.change(other, '');
+  assert.equal(store.getItem(a.key), null);
+});
+
+test('lists reject invalid statuses and dates and leave damaged data intact', () => {
+  const store = memory(), lists = library(() => store, 'lists');
+  const raw = JSON.stringify([{...film, list:'watched', added:-1}, {...other, list:'bad', added:5}]);
+  store.setItem(lists.key, raw);
+  assert.equal(lists.read().rows.length, 0);
+  assert.match(lists.read().warning, /could not be read/);
+  lists.change(other, 'watchlist');
+  assert.equal(store.getItem(lists.key), raw);
+  assert.equal(lists.read().rows.length, 1);
+});
+
+test('session-only lists keep working when persistent storage is blocked or full', () => {
+  const blocked = library(() => { throw new Error('disabled'); }, 'lists');
+  blocked.change(film, 'watched');
+  assert.equal(blocked.read().rows[0].list, 'watched');
+  assert.match(blocked.read().warning, /unavailable/);
+  const store = memory(), lists = library(() => store, 'lists');
+  lists.change(film, 'watchlist');
+  store.setItem = () => { throw {name:'QuotaExceededError'}; };
+  lists.change(other, 'watched');
+  assert.match(lists.read().warning, /full/);
+  assert.equal(lists.read().rows.length, 2);
+  assert.equal(library(() => store, 'lists').read().rows.length, 1);
+});
+
+test('the list limit allows existing titles to move and refuses extra entries', () => {
+  const store = memory(), lists = library(() => store, 'lists');
+  store.setItem(lists.key, JSON.stringify(Array.from({length:2000}, (_,i)=>
+    ({...film, id:i+1, added:1, list:'watchlist'}))));
+  assert.equal(lists.change({...film,id:2001}, 'watchlist'), 'limit');
+  lists.change(film, 'watched');
+  assert.equal(lists.read().rows.at(-1).list, 'watched');
+});
+
 test('reopening keeps the stars, Unicode and allowed card fields only', () => {
   const store = memory();
   library(() => store).change(film, 5);

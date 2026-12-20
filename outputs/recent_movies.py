@@ -206,6 +206,15 @@ def filtered(movies, today, year=None, language=""):
 
 def restored_ratings(rows, today, previous):
     """Rebuild an ordered profile from untrusted browser cards, never URLs or credits."""
+    return _restore_cards(rows, today, previous, lists=False)
+
+
+def restored_lists(rows, today):
+    """The latest entry for a TMDB ID determines which list it belongs to."""
+    return _restore_cards(rows, today, {}, lists=True)
+
+
+def _restore_cards(rows, today, previous, *, lists):
     if not isinstance(rows, list) or len(rows) > 2000:
         return None
     result = {}
@@ -214,8 +223,14 @@ def restored_ratings(rows, today, previous):
             continue
         mid, stars = row.get("id"), row.get("stars")
         code, released, title = row.get("lang"), row.get("date"), row.get("title")
+        if lists:
+            group, added = row.get("list"), row.get("added")
+            if (group not in ("watchlist", "watched") or type(added) is not int
+                    or not 0 < added <= 8640000000000000):
+                continue
+        elif type(stars) is not int or not 1 <= stars <= 5:
+            continue
         if (type(mid) is not int or not 0 < mid <= 2147483647
-                or type(stars) is not int or not 1 <= stars <= 5
                 or not isinstance(code, str) or not re.fullmatch("[a-z]{2,3}", code)
                 or not isinstance(title, str) or not 0 < len(title) <= 512
                 or not isinstance(released, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", released)):
@@ -237,7 +252,10 @@ def restored_ratings(rows, today, previous):
         if isinstance(overview, str):
             movie["overview"] = overview[:1200]
         # Keep features already fetched in this session when another tab edits a rating.
-        item = dict(previous.get(mid, {}), stars=stars, movie=movie, genres=movie["genre_ids"])
+        if lists:
+            item = dict(movie=movie, list=group, added=added)
+        else:
+            item = dict(previous.get(mid, {}), stars=stars, movie=movie, genres=movie["genre_ids"])
         result.pop(mid, None)
         result[mid] = item
     return result
@@ -354,6 +372,7 @@ def film_details(mid, language, today, _token):
     signals = movie_signals(payload)
     return {
         "directors": directors, "cast": cast,
+        **({"overview": payload["overview"]} if isinstance(payload.get("overview"), str) else {}),
         **({"signals": signals} if any(signals.values()) else {}),
         "runtime": minutes if type(minutes) is int and minutes > 0 else None,
         "trailers": trailers(records(payload, "videos"), language),

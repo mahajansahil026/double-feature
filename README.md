@@ -24,13 +24,23 @@ Moods use [TMDB genre tags](https://developer.themoviedb.org/reference/discover-
 
 The picker shows up to 18 candidates. With a time limit of 90, 120 or 150 minutes, it checks individual running times for up to 12 top candidates. Movies that exceed the limit or lack a verified runtime are skipped. Surprise picks give higher-ranked films more weight. The app uses the existing free catalog integration and requires no new account, database or paid service.
 
-## Saved ratings
+## My lists
+
+Tap the bookmark in the top right corner of a poster to save it for later. You can also open a movie and tap **Watchlist**. The gold bookmark removes it. The newest 18 saved films appear on Home under **My watchlist**. **My lists** opens the full watchlist and watched history, newest first.
+
+Choose **Mark watched** from the watchlist or an open movie, including a surprise. This moves the movie into **Watched** and records the date you marked it. Open it there and tap **Mark unwatched** to remove it from history. You can then bookmark it again. Each movie has one entry, identified by its TMDB ID.
+
+Watched movies stay out of fresh recommendations, Explore, mood results, similar titles and surprises. They remain searchable. Ratings and history are independent. Marking a movie watched never assigns stars, and saving or clearing a rating leaves your lists intact. You may still see a favorite in your personal spotlight or ratings row.
+
+## Saved ratings and browser storage
 
 Choose your stars and tap **Save rating**. Reopen the same link in the same browser profile on the same device to see your ratings and personalized picks. If you use WhatsApp, open the link in your usual browser each time. Private browsing, clearing site data or browser cleanup can erase your history. Anyone using the same browser profile can see or change it.
 
 Under **My ratings**, select a movie to edit or remove its rating. **Clear all ratings** asks for confirmation before resetting the list in this browser. Changes sync across open tabs. If storage is full or blocked, a warning appears and new changes may last only in the current tab.
 
-Double Feature uses one local storage entry, `double-feature:ratings:v1`, with star ratings and movie card details in rating order. There is no viewer account or ratings database. Opening the site sends this list to the Streamlit session for ranking. The server validates the entries, keeps viewer data out of shared caches and fetches public film information from TMDB. The app reads up to 2,000 entries or 2 million characters, subject to the browser's own storage limits.
+Double Feature keeps ratings in the original `double-feature:ratings:v1` browser entry. A separate `double-feature:lists:v1` entry contains the watchlist and history with movie details, status and when each entry was added. Both restore in the same browser profile on the same device. There is no cross-device sync. Clearing site data can remove both entries.
+
+Opening the site sends the entries to the current Streamlit session for ranking and display. There is no viewer account or permanent server database. The server validates the entries, keeps viewer information out of shared caches and fetches public film information from TMDB. Each entry supports up to 2,000 movies or 2 million characters, subject to browser storage limits.
 
 ## How recommendations work
 

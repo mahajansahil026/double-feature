@@ -3,15 +3,25 @@ export default function render({data, parentElement, setTriggerValue}) {
   if (!root || !data) return;
   const {movies, hero, view, filters} = data;
   const library = root.ratingLibrary ||= ratingLibrary();
+  const lists = root.movieLists ||= ratingLibrary(undefined,'lists');
   const saved = library.read();
+  const history = lists.read();
+  const entries = new Map(history.rows.map(row=>[row.id,row]));
+  const listWarning = history.warning || (data.listWarning ? 'Some saved movies could not be restored.' : '');
   const warning = saved.warning || (data.restoreWarning
     ? 'Some ratings could not be restored. You can reset them in My ratings.' : '');
-  const restoring = !data.restoreWarning && library.differs(saved, data.ratingOrder);
+  function changes(ratings, films) {
+    const action = {kind:'restore'};
+    if (!data.restoreWarning && library.differs(ratings,data.ratingOrder)) action.ratings = ratings.rows;
+    if (!data.listWarning && lists.differs(films,data.listOrder)) action.lists = films.rows;
+    return action.ratings || action.lists ? action : null;
+  }
+  const restoring = changes(saved,history);
   if (restoring && !data.detail) {
     // Do not flash a fresh viewer's recommendations or accept input while restoring.
-    root.innerHTML = '<div class="restoring" role="status">Restoring your ratings…</div>';
+    root.innerHTML = '<div class="restoring" role="status">Restoring your movies…</div>';
     root.setAttribute('aria-busy', 'true');
-    const task = setTimeout(() => setTriggerValue('action', {kind:'restore', ratings:saved.rows}), 0);
+    const task = setTimeout(() => setTriggerValue('action', restoring), 0);
     return () => clearTimeout(task);
   }
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
@@ -29,6 +39,8 @@ export default function render({data, parentElement, setTriggerValue}) {
     explore: 'M21.7 12a9.7 9.7 0 1 1-19.4 0 9.7 9.7 0 1 1 19.4 0Zm-6-3.7-2 5.4-5.4 2 2-5.4Z',
     down: 'm6 9 6 6 6-6', external: 'M14 4h6v6M11 13l9-9M11 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-6',
     check: 'm4 12 5 5L20 6',
+    watchlist: 'M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z',
+    watched: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM7.5 12l3 3 6-6',
     shuffle: 'M3 6h2.8c5 0 7.4 12 12.4 12H21m-3-3 3 3-3 3M3 18h2.8c1.9 0 3.2-1.7 4.3-3.5m3.8-5C15 7.7 16.3 6 18.2 6H21m-3-3 3 3-3 3',
     laugh: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM6.5 10q1.5-3 3 0m5 0q1.5-3 3 0M7 13h10a5 5 0 0 1-10 0Z',
     love: 'M12 21 3.5 12.3C-1.8 6.2 6-1 12 6.6 18-1 25.8 6.2 20.5 12.3Z',
@@ -48,9 +60,10 @@ export default function render({data, parentElement, setTriggerValue}) {
       <rect width="11" height="30" rx="2.6"/><rect x="14" width="21" height="30" rx="3"/>
       <path d="M20 8.6v12.8L30.6 15Z" fill="#0a0a0c"/>
     </g></svg>`;
-  const labels = {home:'Home', explore:'Explore', rated:'My ratings'};
+  const labels = {home:'Home', explore:'Explore', watchlist:'My lists', rated:'My ratings'};
+  const inLists = view === 'watchlist' || view === 'watched';
   const nav = Object.entries(labels).map(([key, label]) =>
-    `<button data-view="${key}" ${key === view ? 'aria-current="page"' : ''}>
+    `<button data-view="${key}" ${key === view || (key === 'watchlist' && inLists) ? 'aria-current="page"' : ''}>
     ${icon(key === 'rated' ? 'star' : key)}${label}${key === 'rated' && data.ratedCount ?
       `<span class="count">${data.ratedCount}</span>` : ''}</button>`).join('');
 
@@ -74,24 +87,49 @@ export default function render({data, parentElement, setTriggerValue}) {
     return `<div class="meta">${score(movie)}${parts.filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>`;
   }
 
-  function movieCard(id, explain = false) {
+  function listControls(movie) {
+    const list = entries.get(movie.id)?.list;
+    const saved = list === 'watchlist', watched = list === 'watched';
+    return `<div class="list-actions">
+      ${watched ? '' : `<button data-list="${saved ? '' : 'watchlist'}" data-id="${movie.id}"
+        aria-pressed="${saved}" aria-label="${saved ? 'Remove from watchlist' : 'Add to watchlist'}">
+        ${icon('watchlist',saved)}${saved ? 'Saved' : 'Watchlist'}</button>`}
+      <button class="seen" data-list="${watched ? '' : 'watched'}" data-id="${movie.id}"
+        aria-pressed="${watched}">${icon('watched')}${watched ? 'Mark unwatched' : 'Mark watched'}</button>
+    </div>`;
+  }
+
+  const stamp = new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',year:'numeric'});
+  function movieCard(id, explain = false, similar = false) {
     const movie = movies[id];
+    const entry = entries.get(id);
+    const saved = entry?.list === 'watchlist', watched = entry?.list === 'watched';
+    const action = saved ? 'Remove from watchlist' : 'Add to watchlist';
+    const label = `${esc(movie.title)} (${movie.year}, ${esc(movie.language)})`;
     const reason = explain === true && data.reasons?.[id];
     const badge = movie.stars
       ? `<span class="my-score">${icon('star',true)} ${movie.stars}/5</span>`
       : score(movie);
-    return `<button class="movie" data-open="${id}"
+    return `<div class="tile"><button class="movie" data-open="${id}"
       aria-label="${esc(movie.title)}, ${movie.year}, ${esc(movie.language)}${movie.minutes ? ', ' + duration(movie.minutes) : ''}${movie.stars ? ', rated ' + movie.stars + ' out of 5' : ''}"
       ${reason ? `aria-description="${esc(reason[1])}"` : ''}>
       <span class="cover">
         <span class="fallback">${esc(movie.title)}</span>
         ${artwork(movie.poster, 'poster')}
         ${badge}
+        ${watched ? `<span class="watched-badge">${icon('watched')}Watched</span>` : ''}
       </span>
       <span class="movie-title">${esc(movie.title)}</span>
       <span class="movie-meta">${movie.year} · ${esc(movie.language)}${movie.minutes ? ' · ' + duration(movie.minutes) : ''}</span>
       ${reason?.[0] ? `<span class="reason" title="${esc(reason[1])}">${icon('spark')}<span>${esc(reason[0])}</span></span>` : ''}
-    </button>`;
+      ${inLists && entry && !similar ? `<span class="list-date">${watched ? 'Marked' : 'Saved'} ${esc(stamp.format(entry.added))}</span>` : ''}
+    </button>
+    ${watched || similar ? '' : `<button class="bookmark" data-list="${saved ? '' : 'watchlist'}" data-id="${id}"
+      aria-label="${action} · ${label}" aria-pressed="${saved}" title="${action}">
+      ${icon('watchlist',saved)}</button>`}
+    ${view === 'watchlist' && !similar ? `<button class="move-seen" data-list="watched" data-id="${id}"
+      aria-label="Mark watched · ${label}">${icon('watched')}Mark watched</button>` : ''}
+    </div>`;
   }
 
   function slide(index) {
@@ -166,7 +204,7 @@ export default function render({data, parentElement, setTriggerValue}) {
   }
 
   function shelf(row) {
-    const link = row.collection === 'rated' ? 'data-view="rated"' : `data-collection="${esc(row.collection)}"`;
+    const link = ['rated','watchlist'].includes(row.collection) ? `data-view="${row.collection}"` : `data-collection="${esc(row.collection)}"`;
     return `<section class="shelf">
       <div class="section-title">
         <h2>${esc(row.title)}</h2>
@@ -176,7 +214,7 @@ export default function render({data, parentElement, setTriggerValue}) {
           ${arrow('right','scroll','Scroll ' + row.title + ' right')}
         </div>
       </div>
-      <div class="rail">${row.items.map(id => movieCard(id, data.personalized && row.collection !== 'rated')).join('')}</div>
+      <div class="rail">${row.items.map(id => movieCard(id, data.personalized && !['rated','watchlist'].includes(row.collection))).join('')}</div>
     </section>`;
   }
 
@@ -188,8 +226,16 @@ export default function render({data, parentElement, setTriggerValue}) {
   }
 
   function results() {
-    const title = view === 'search' ? `Results for “${esc(data.query)}”` : labels[view];
-    const controls = view === 'explore' ? `<div class="filters">
+    const title = view === 'search' ? `Results for “${esc(data.query)}”` : inLists ? 'My lists' : labels[view];
+    const controls = inLists ? `<div class="list-switch" role="group" aria-label="Movie lists">
+      <button data-view="watchlist" aria-pressed="${view==='watchlist'}">${icon('watchlist')}Watchlist <span>${data.watchCount}</span></button>
+      <button data-view="watched" aria-pressed="${view==='watched'}">${icon('watched')}Watched <span>${data.watchedCount}</span></button>
+    </div>
+    <p class="list-intro">${view==='watched'
+      ? 'Newest first. Open a film to rate it or mark it unwatched. Watched films stay out of new picks.'
+      : 'Tap a bookmark to save a film. Choose <strong>Mark watched</strong> to move it to your history.'}</p>
+    <p class="list-privacy">${listWarning ? esc(listWarning) : 'Saved in this browser. Anyone using this browser profile can see these lists.'}</p>`
+      : view === 'explore' ? `<div class="filters">
       ${filter('collection','Collection', data.collections)}
       ${filters.collection === 'Featured' ? '' : filter('language','Original language', Object.keys(data.languages), data.languages)}
       ${filter('year','Release year', data.years)}
@@ -197,6 +243,8 @@ export default function render({data, parentElement, setTriggerValue}) {
     </div>` : '';
     const empty = {
       rated: 'Open a movie, choose your stars and save your rating to see it here.',
+      watchlist: 'Your watchlist is empty. Tap the bookmark on a poster to save your first movie.',
+      watched: 'No movies marked yet. Open a movie and tap Mark watched to start your history.',
       search: 'No matches on this page. Search films released since 2000. You can include a year, like Jailer (2023).',
       explore: 'No movies here yet. Try another year or language.'
     };
@@ -204,6 +252,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       ? `<button class="primary" data-search-again>${icon('search')}Search again</button>`
       : view === 'explore'
       ? `<button class="primary" data-collection="${esc(filters.collection)}">Reset filters</button>`
+      : inLists ? '<button class="primary" data-view="explore">Explore movies</button>'
       : '<button class="primary" data-view="home">Back to home</button>';
     const pages = data.pages > 1 || data.page > 1 ? `<div class="pages">
       <button class="secondary" data-page="-1" ${data.page === 1 ? 'disabled' : ''}>${icon('left')} Previous</button>
@@ -244,7 +293,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       </form>
     </header>
     <main>
-      ${warning ? `<div class="storage-warning" role="alert">${esc(warning)}</div>` : ''}
+      ${warning || listWarning ? `<div class="storage-warning" role="alert">${esc([...new Set([warning,listWarning].filter(Boolean))].join(' '))}</div>` : ''}
       ${view === 'home' ? spotlight() : ''}
       ${view === 'home' ? moodPicker() : ''}
       ${errors}
@@ -257,7 +306,7 @@ export default function render({data, parentElement, setTriggerValue}) {
         <h2 id="about-title">${logo}About Double Feature</h2>
         <p>Double Feature helps you find your next movie. Explore films released since 2000 from India, Japan, Hollywood and beyond.</p>
         <p>Rate the movies you’ve seen to get recommendations based on the genres, actors and directors you enjoy.</p>
-        <p class="about-note">It’s free to use, with no sign-in required. ${warning ? 'Ratings may only last in this tab.' : 'Your ratings are saved in this browser.'}</p>
+        <p class="about-note">It’s free to use, with no sign-in required. ${warning || listWarning ? 'Changes may only last in this tab.' : 'Your ratings, watchlist and watched history are saved in this browser.'}</p>
       </section>
       <p class="developer-credit"><span>Developed by <strong>Sahil Mahajan</strong></span></p>
       <div class="attribution">
@@ -267,9 +316,19 @@ export default function render({data, parentElement, setTriggerValue}) {
     </footer>
     <dialog aria-labelledby="film-title"></dialog>
     <div class="pending" role="status" hidden></div>
-    ${data.notice ? `<div class="toast" role="status">${warning ? 'Changes apply to this tab only' : icon('check') + esc(data.notice)}</div>` : ''}
+    ${data.notice ? `<div class="toast" role="status">${(root.listChange ? listWarning : warning) ? 'Changes apply to this tab only' : icon('check') + esc(data.notice)}</div>` : ''}
   `;
   if (position !== lastPosition) root.scrollIntoView({block:'start',behavior:'instant'});
+  if (root.listChange && !keepPage) {
+    const {id, anchor, left} = root.listChange;
+    // Keep the poster row at its scroll position when toggling a bookmark.
+    const tile = root.querySelector(`[data-open="${anchor}"]`)?.closest('.tile');
+    const rail = tile?.closest('.rail');
+    if (rail && position === lastPosition) rail.scrollLeft = left;
+    const target = root.querySelector(`.bookmark[data-id="${id}"]`) || tile?.querySelector('button');
+    target?.focus({preventScroll:true});
+    delete root.listChange;
+  }
   if (!keepPage && root.pickerFocus) {
     const picker = root.querySelector('.mood-picker');
     if (picker) {
@@ -334,12 +393,10 @@ export default function render({data, parentElement, setTriggerValue}) {
   root.removeAttribute('aria-busy');
   delete root.dataset.loadingFilm;
   function syncHistory(event) {
-    if (event.type === 'storage' && event.key !== null && event.key !== library.key) return;
+    if (event.type === 'storage' && event.key !== null && ![library.key,lists.key].includes(event.key)) return;
     if (dialog.open || root.hasAttribute('aria-busy') || document.hidden) return;
-    const latest = library.read();
-    if (!data.restoreWarning && library.differs(latest, data.ratingOrder)) {
-      send({kind:'restore', ratings:latest.rows});
-    }
+    const action = changes(library.read(),lists.read());
+    if (action) send(action);
   }
   window.addEventListener('storage', syncHistory);
   window.addEventListener('pageshow', syncHistory);
@@ -389,7 +446,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       <div class="film-top">
         <div class="thumbnail">${artwork(movie.poster, 'poster', true)}</div>
         <div><h2 id="film-title">${esc(movie.title)}</h2>${metadata(movie)}</div>
-      </div>${ratingPanel(movie)}${creditsLink(movie)}`;
+      </div>${listControls(movie)}${ratingPanel(movie)}${creditsLink(movie)}`;
     markStars(movie.stars);
     dialog.showModal();
     dialog.scrollTop = 0;
@@ -485,6 +542,7 @@ export default function render({data, parentElement, setTriggerValue}) {
           ${info.another ? `<button class="secondary" data-surprise>${icon('shuffle')}Pick another</button>`
             : '<span>Only match</span>'}
         </div>` : ''}
+        ${listControls(movie)}
         ${directors}
         ${reason ? `<div class="why">${icon('spark')}<div><strong>Why this pick?</strong>
           ${esc(reason[1])}</div></div>` : ''}
@@ -493,7 +551,7 @@ export default function render({data, parentElement, setTriggerValue}) {
           <button class="secondary" data-retry-details>Try again</button></div>` : ''}
         ${ratingPanel(movie)}
         ${filmRow('Cast', 'cast', info.cast?.map(personCard).join(''))}
-        ${filmRow('Similar movies', 'similar', info.related?.map(id => movieCard(id)).join(''))}
+        ${filmRow('Similar movies', 'similar', info.related?.map(id => movieCard(id,false,true)).join(''))}
         ${creditsLink(movie)}
       </div>`;
     markStars(movie.stars);
@@ -565,6 +623,17 @@ export default function render({data, parentElement, setTriggerValue}) {
     else if ('surprise' in d && root.pendingFinder) root.pickAfterFilter = true;
     else if (root.hasAttribute('aria-busy') && !root.dataset.loadingFilm) return;
     else if ('surprise' in d) requestSurprise();
+    else if ('list' in d) {
+      const id = Number(d.id);
+      const tile = b.closest('.tile');
+      const removing = inLists && view !== d.list;
+      const anchor = removing ? tile?.nextElementSibling || tile?.previousElementSibling : tile;
+      root.listChange = {id, anchor:anchor?.querySelector('[data-open]')?.dataset.open,
+        left:tile?.closest('.rail')?.scrollLeft || 0};
+      const status = lists.change(movies[id],d.list,Date.now(),entries.get(id)?.list || '');
+      if (dialog.open) dialog.close();
+      send({kind:'lists',id,status,lists:lists.read().rows});
+    }
     else if ('clear' in d) confirmClear();
     else if ('confirmClear' in d) {
       library.clear();

@@ -1,4 +1,4 @@
-"""Double Feature. Browser-owned ratings, session scoring and server-side TMDB calls."""
+"""Double Feature. Browser-owned ratings and lists, session scoring and server-side TMDB calls."""
 
 import base64
 import os
@@ -12,7 +12,7 @@ import streamlit as st
 from personalization import profile, rank, selected_people, surprise_pick
 from recent_movies import (
     COLLECTIONS, FEATURED, FIRST_YEAR, GENRES, LABELS, LANGUAGES, MARKETS, discover,
-    film_details, filmography, interleave, restored_ratings, search_movies,
+    film_details, filmography, interleave, restored_ratings, restored_lists, search_movies,
     MOODS, LENGTHS, finder_settings, change_finder, verified_lengths,
 )
 
@@ -82,13 +82,30 @@ def handle_action():
         else:
             state.finder = change_finder(state.finder, action.get("key"), action.get("value"))
         return
-    if kind == "restore":
-        rows = action.get("ratings")
-        restored = restored_ratings(rows, date.today(), state.ratings)
-        state.restore_warning = restored is None or len(restored) != len(rows)
-        if restored is not None:
-            state.ratings = restored
-            state.refresh_favorites = True
+    if kind in ("restore", "lists"):
+        if kind == "restore" and "ratings" in action:
+            rows = action.get("ratings")
+            restored = restored_ratings(rows, date.today(), state.ratings)
+            state.restore_warning = restored is None or len(restored) != len(rows)
+            if restored is not None:
+                state.ratings = restored
+                state.refresh_favorites = True
+        if "lists" in action:
+            rows = action["lists"]
+            restored = restored_lists(rows, date.today())
+            state.list_warning = restored is None or len(restored) != len(rows)
+            if restored is not None:
+                state.lists = restored
+            if kind == "lists" and not state.list_warning:
+                mid = action.get("id")
+                if action.get("status") == "stale":
+                    state.notice = "Another tab changed this movie. Lists refreshed."
+                elif action.get("status") == "limit":
+                    state.notice = "Lists are full. Remove a film before saving another."
+                elif type(mid) is int and mid in state.visible:
+                    group = state.lists.get(mid, {}).get("list")
+                    state.notice = {"watchlist": "Saved to watchlist", "watched": "Marked as watched",
+                                    None: "Removed from list"}[group]
         return
     if kind == "clear" and state.view == "rated":
         state.ratings.clear()
@@ -96,7 +113,7 @@ def handle_action():
         state.restore_warning = False
         state.notice = "All ratings cleared"
         return
-    if kind == "navigate" and action.get("view") in ("home", "explore", "rated"):
+    if kind == "navigate" and action.get("view") in ("home", "explore", "rated", "watchlist", "watched"):
         state.view = action["view"]
         if state.view == "home":
             state.finder = finder_settings()
@@ -267,6 +284,8 @@ def make_catalog(today, token):
     state = st.session_state
     enrich_rating(state, today, token)
     ratings = state.ratings
+    watched = {mid for mid, item in state.lists.items() if item["list"] == "watched"}
+    watchlist = [item["movie"] for item in reversed(state.lists.values()) if item["list"] == "watchlist"]
     if state.pop("refresh_favorites", False):
         refresh_favorites(ratings, today, token)
     tastes = profile(ratings)
@@ -286,13 +305,14 @@ def make_catalog(today, token):
 
     def ordered(movies, *, expand=False, diversify=False):
         if not personal:
-            return [m for m in movies if m["id"] not in ratings]
+            return [m for m in movies if m["id"] not in ratings and m["id"] not in watched]
         entries = rank(movies, ratings, tastes, credits, LABELS,
                        expand=expand, diversify=diversify)
         for movie, _, reason in entries:
             if reason:
                 reasons.setdefault(str(movie["id"]), reason)
-        return [entry[0] for entry in entries]
+        # Apply history after expansion so a cast or similar-film match cannot add it back.
+        return [movie for movie, _, _ in entries if movie["id"] not in watched]
 
     def mixed_list(groups, *, expand):
         base = list(interleave(groups.values(), movie_of=lambda movie: movie))
@@ -340,7 +360,10 @@ def make_catalog(today, token):
                 hero = [m["id"] for m in featured]
                 visible.update({m["id"]: m for m in featured})
                 picks = mixed[:18]
-                add_shelf("Picked for you" if personalized else "Popular now", picks, FEATURED)
+                saved = {m["id"] for m in watchlist[:18]}
+                discovery = [m for m in mixed if m["id"] not in saved][:18]
+                add_shelf("Picked for you" if personalized else "Popular now", discovery, FEATURED)
+                add_shelf("My watchlist", watchlist[:18], "watchlist")
                 if len(rated) > 1 or (rated and ratings[rated[0]["id"]]["stars"] < 4):
                     label = "Your top ratings" if ratings[rated[0]["id"]]["stars"] >= 4 else "Your ratings"
                     add_shelf(label, rated[:18], "rated")
@@ -355,6 +378,8 @@ def make_catalog(today, token):
             }
         elif state.view == "rated":
             items = rated
+        elif state.view in ("watchlist", "watched"):
+            items = [item["movie"] for item in reversed(state.lists.values()) if item["list"] == state.view]
         elif state.view == "search":
             found, state.pages = search_movies(state.query, today, state.page, token)
             items = list(found.values())
@@ -388,6 +413,9 @@ def make_catalog(today, token):
         "items": [m["id"] for m in items], "hero": hero, "shelves": shelves,
         "finder": finder,
         "ratedCount": len(rated), "errors": errors,
+        "watchCount": len(watchlist), "watchedCount": len(watched),
+        "listOrder": ",".join(f"{mid}:{item['list']}:{item['added']}" for mid, item in state.lists.items()),
+        "listWarning": state.get("list_warning", False),
         "ratingOrder": ",".join(f"{mid}:{item['stars']}" for mid, item in ratings.items()),
         "restoreWarning": state.get("restore_warning", False),
         "reasons": {str(mid): reasons[str(mid)] for mid in visible if str(mid) in reasons},
@@ -417,9 +445,12 @@ def make_view(today, token):
         try:
             info = film_details(mid, film["original_language"], today, token)
             state.shown_metadata["features"] = features(info)
-            related = [m for m in info["related"] if m["id"] not in state.ratings][:10]
+            related = [m for m in info["related"] if m["id"] not in state.ratings
+                       and state.lists.get(m["id"], {}).get("list") != "watched"][:10]
+            if not film.get("overview") and info.get("overview"):
+                visible[mid] = dict(film, overview=info["overview"])
             visible.update({m["id"]: m for m in related})
-            detail.update({k: v for k, v in info.items() if k not in ("signals", "related")},
+            detail.update({k: v for k, v in info.items() if k not in ("signals", "related", "overview")},
                           related=[m["id"] for m in related])
         except requests.RequestException:
             detail["error"] = "Extra details couldn’t load. You can still rate this movie."
@@ -443,6 +474,7 @@ def render_catalog(cinema, token):
     state.setdefault("filters", filters("India"))
     state.setdefault("page", 1)
     state.setdefault("ratings", {})
+    state.setdefault("lists", {})
     state.setdefault("film_path", [])
     state.setdefault("finder", finder_settings())
     state.setdefault("surprise_id", None)
