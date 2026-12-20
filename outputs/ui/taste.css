@@ -173,7 +173,7 @@
 }
 @media(max-width:680px) {
   .ts-charts,.ts-guide {grid-template-columns:minmax(0,1fr)}
-  .ts-decades {display:grid;gap:0}
+  .ts-decades {display:grid;grid-template-columns:minmax(0,1fr);gap:0}
   .ts-decades button {grid-template-columns:63px 1fr auto}
   .ts-languages {min-height:0;gap:20px}
   .ts-ring {max-width:122px}
