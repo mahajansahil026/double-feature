@@ -152,7 +152,8 @@ def eligible(movie, today, year=None, language=""):
 def fetch_json(endpoint, params, token):
     headers = {"Authorization": "Bearer " + token}
     options = {"language": "en-US", "include_adult": "false", **params}
-    timeout = (1.5, 3) if endpoint.startswith("person/") else (3, 8)
+    optional = endpoint.startswith("person/") or endpoint.endswith("/watch/providers")
+    timeout = (1.5, 3) if optional else (3, 8)
     # Some networks can reach only one of TMDB's two API hostnames.
     for host in ("api.tmdb.org", "api.themoviedb.org"):
         try:
@@ -337,11 +338,90 @@ def trailers(videos, language):
     return [item[1] for item in ranked[:4]]
 
 
+WATCH_TYPES = (("free", "Free"), ("ads", "Free with ads"), ("flatrate", "Subscription"),
+               ("rent", "Rent"), ("buy", "Buy"))
+
+
+def india_watch(payload, mid):
+    """Extract only India. None means a failed lookup, empty groups mean no listings."""
+    if not isinstance(payload, dict) or payload.get("id", mid) != mid:
+        return None
+    results = payload.get("results")
+    if not isinstance(results, dict):
+        return None
+    india = results.get("IN", {})
+    if not isinstance(india, dict):
+        return None
+    link = india.get("link")
+    if not isinstance(link, str) or not re.fullmatch(
+            rf"https://www\.themoviedb\.org/movie/{mid}(?:-[\w%.-]+)?/watch\?locale=IN", link):
+        link = ""
+    groups = []
+    incomplete = False
+    for key, label in WATCH_TYPES:
+        rows = india.get(key, [])
+        if not isinstance(rows, list):
+            incomplete = True
+            continue
+        offers, ids, names = [], set(), set()
+        for row in rows:
+            name = row.get("provider_name") if isinstance(row, dict) else None
+            if not isinstance(name, str) or not name.strip():
+                incomplete = True
+                continue
+            name = " ".join(name.split())
+            pid = row.get("provider_id")
+            if type(pid) is not int or pid <= 0:
+                incomplete = True
+                continue
+            if pid in ids or name.casefold() in names:
+                continue
+            ids.add(pid)
+            names.add(name.casefold())
+            logo = row.get("logo_path")
+            if not isinstance(logo, str) or not re.fullmatch(r"/[\w-]+\.(?:png|jpe?g|webp)", logo, re.I):
+                logo = ""
+            offers.append({"name": name, "logo": logo})
+        if offers:
+            groups.append({"label": label, "offers": offers})
+    if incomplete and not groups:
+        return None
+    return {"groups": groups, "link": link, "partial": incomplete}
+
+
+@st.cache_data(ttl=21600, max_entries=1024, show_spinner=False)
+def watch_providers(mid, _token):
+    """Dedicated lookup for group picks and an omitted movie detail response."""
+    payload = fetch_json(f"movie/{mid}/watch/providers", {}, _token)
+    result = india_watch(payload, mid)
+    if payload.get("id") != mid or result is None:
+        raise requests.RequestException("Invalid availability response")
+    return result
+
+
+def add_watch(films, token, pool):
+    """Limit the wait for the whole shortlist. Never delay voting for one slow service."""
+    jobs = {m["id"]: pool.submit(watch_providers, m["id"], token)
+            for m in films if m.get("watch") is None}
+    if not jobs:
+        return
+    ready, pending = wait(jobs.values(), timeout=2.5)
+    for job in pending:
+        job.cancel()
+    for film in films:
+        job = jobs.get(film["id"])
+        if job in ready:
+            try:
+                film["watch"] = job.result()
+            except requests.RequestException:
+                continue
+
+
 @st.cache_data(ttl=21600, max_entries=512, show_spinner=False)
 def film_details(mid, language, today, _token):
     """Cache public metadata only. Viewer-specific exclusions happen after lookup."""
     payload = fetch_json(f"movie/{mid}", {
-        "append_to_response": "credits,videos,recommendations,similar",
+        "append_to_response": "credits,videos,recommendations,similar,watch/providers",
         "include_video_language": ",".join(dict.fromkeys((language, "en", "null"))),
     }, _token)
     if payload.get("id") != mid:
@@ -370,8 +450,10 @@ def film_details(mid, language, today, _token):
     candidates = sorted(related.values(), key=lambda m: m["original_language"] != language)
     minutes = payload.get("runtime")
     signals = movie_signals(payload)
+    watch = india_watch(payload.get("watch/providers"), mid)
     return {
         "directors": directors, "cast": cast,
+        **({"watch": watch} if watch is not None else {}),
         **({"overview": payload["overview"]} if isinstance(payload.get("overview"), str) else {}),
         **({"signals": signals} if any(signals.values()) else {}),
         "runtime": minutes if type(minutes) is int and minutes > 0 else None,

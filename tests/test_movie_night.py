@@ -98,16 +98,19 @@ class MovieNightTests(unittest.TestCase):
               patch.dict(sys.modules, movie_night=night, movie_finder=movie_finder,
                          discovery=discovery, personalization=personalization, recent_movies=tm),
               patch.object(discovery, "page", return_value=[]),
+              patch.object(tm, "watch_providers", return_value={"groups": []}) as watch,
               patch.object(tm, "discover", return_value=([film(9)], 1)),
               patch.object(movie_finder, "candidates", return_value=[film(1), film(2)]) as fetch):
             app = AppTest.from_file(str(app_path), default_timeout=12).run()
             self.assertFalse(app.exception)
             fetch.assert_not_called()
+            watch.assert_not_called()
             state = app.session_state
             state["night_request"] = {"players": [TAMIL, TAMIL], "roundId": 1}
             app.run()
             self.assertFalse(app.exception)
             fetch.assert_called_once()
+            self.assertEqual({c.args[0] for c in watch.call_args_list}, {1, 2})
             self.assertNotIn("night_request", state)
             self.assertEqual(set(state["catalog_movies"]), {9})
             self.assertEqual(state["ratings"], {})

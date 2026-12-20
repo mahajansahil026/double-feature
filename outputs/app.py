@@ -15,7 +15,7 @@ import movie_night
 from personalization import profile, rank, selected_people, surprise_pick
 from recent_movies import (
     COLLECTIONS, FEATURED, FIRST_YEAR, GENRES, LABELS, LANGUAGES, MARKETS, discover,
-    film_details, filmography, interleave, restored_ratings, restored_lists, search_movies,
+    add_watch, film_details, filmography, interleave, restored_ratings, restored_lists, search_movies,
     MOODS, LENGTHS, finder_settings, change_finder, verified_lengths,
 )
 
@@ -526,14 +526,20 @@ def make_view(today, token):
             visible.update({m["id"]: m for m in related})
             detail.update({k: v for k, v in info.items() if k not in ("signals", "related", "overview")},
                           related=[m["id"] for m in related])
+            if "watch" not in detail:
+                add_watch([detail], token, optional_pool())
         except requests.RequestException:
             detail["error"] = "Extra details couldn’t load. You can still rate this movie."
+    night_result = None
+    if request is not None:
+        night_result = dict(movie_night.build(request, today, token, discovery_pool(), card),
+                            roundId=request["roundId"])
+        add_watch(night_result.get("films", []), token, optional_pool())
     state.visible = visible
     return {
         **state.catalog, "detail": detail, "revision": state.revision,
         "nightGenres": GENRES if state.view == "home" else {},
-        "nightResult": (dict(movie_night.build(request, today, token, discovery_pool(), card),
-                             roundId=request["roundId"]) if request is not None else None),
+        "nightResult": night_result,
         "movies": {str(mid): card(movie, state.ratings, mid in full)
                    for mid, movie in visible.items()},
         "notice": state.get("notice", ""),
@@ -581,9 +587,10 @@ def main():
     st.html(f"<style>{shell}</style>")
     cinema = st.components.v2.component(
         "double_feature", html='<div id="df"></div>',
-        css="\n".join((UI / name).read_text(encoding="utf-8") for name in ("cinema.css", "night.css")),
+        css="\n".join((UI / name).read_text(encoding="utf-8")
+                      for name in ("cinema.css", "night.css", "watch.css")),
         js="\n".join((UI / name).read_text(encoding="utf-8")
-                     for name in ("ratings.js", "night.js", "cinema.js")),
+                     for name in ("ratings.js", "watch.js", "night.js", "cinema.js")),
     )
     render_catalog(cinema, token)
 

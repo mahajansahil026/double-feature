@@ -14,6 +14,16 @@ Swipe across **Similar movies** or use the row arrows. Open a suggestion to rate
 
 Explore includes Indian films, Japanese-language films from Japan and English-language films from the US. Choose Featured for a mix or select a country to browse by year, original language and page. New releases and popularity refresh from TMDB, with a six-hour cache that resets when the date changes.
 
+## Where to Watch in India
+
+Open a movie's details and look below Watchlist and Mark watched. In Group Movie Night, expand **Where to Watch** under any shortlisted film. The winner shows its options automatically. The market is India for every movie, regardless of original language or country of production.
+
+Listings come from [JustWatch](https://www.justwatch.com/in) via [TMDB Watch Providers](https://developer.themoviedb.org/reference/movie-watch-providers). The app labels free, ad-supported, subscription, rental and purchase options separately. A service can appear more than once if it offers different access methods. Double Feature remains free. Providers may charge for viewing. Availability, plans and audio languages can change. Confirm them with the provider before paying.
+
+**Search JustWatch** opens an India title search. Check the language and year when two films have the same name. **Check on TMDB** opens an India watch page for that movie ID. Neither link starts playback. Missing Indian listings appear separately from service failures.
+
+Movie details request providers alongside credits and trailers. Group shortlists fetch only the selected films in parallel with a 2.5-second wait limit. Successful movie responses are cached for up to six hours. This uses the existing TMDB token and requires no new service or viewer account.
+
 ## Group Movie Night
 
 On Home, tap **Start movie night** below the spotlight. Choose 2–8 players and pass one phone around. Each player can choose a language, genre and mood or leave any of them open. These are preferences. A movie can match some of them and still make the shortlist.
@@ -102,6 +112,6 @@ The app requests posters and cast portraits as they approach the screen. Movie s
 
 When a lookup fails, your rating still counts and the remaining signals guide recommendations. If a single collection fails, you can keep browsing the others and use **Try again**. A missing poster leaves the film title visible. **Search again** lets you edit an unsuccessful search. **Reset filters** returns an empty Explore selection to the defaults for its collection.
 
-Run the offline catalog, restoration, movie details, personalization, group ranking and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the storage and group voting tests with `node --test tests/ratings.test.cjs tests/night.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
+Run the offline catalog, restoration, movie details, personalization, group ranking, availability and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the browser tests with `node --test tests/ratings.test.cjs tests/night.test.cjs tests/watch.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
 
 The GitHub repository also preserves the separate MovieLens research scripts and results. For that work, install `requirements-research.txt` in a separate environment. The website uses only `requirements.txt`. MovieLens data credit goes to F. Maxwell Harper and Joseph A. Konstan (2015), [The MovieLens Datasets](https://doi.org/10.1145/2827872).

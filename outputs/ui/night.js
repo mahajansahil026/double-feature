@@ -115,10 +115,11 @@ function mountNight({root,data,languages,esc,icon,artwork,send,onExit}) {
         `data-mood-id="${id}" aria-pressed="${p.mood===id}"`)).join('')}</div>
       ${footer('next',game.player+1===game.size?'Build shortlist':`Next · Player ${game.player+2}`,'prev')}`;
   }
-  function row(index,votes) {
+  function row(index,votes,showWatch=true) {
     const m=game.films[index];
     return `<div class="ng-row">${poster(m)}<div><strong>${esc(m.title)}</strong><p>${meta(m)}</p>
-      ${votes?`<p class="ng-tally">${votes.likes} like${votes.likes===1?'':'s'} · ${votes.dislikes} dislike${votes.dislikes===1?'':'s'} · ${game.size-votes.likes-votes.dislikes} skipped</p>`:''}</div>${fit(m)}</div>`;
+      ${votes?`<p class="ng-tally">${votes.likes} like${votes.likes===1?'':'s'} · ${votes.dislikes} dislike${votes.dislikes===1?'':'s'} · ${game.size-votes.likes-votes.dislikes} skipped</p>`:''}</div>${fit(m)}
+      ${showWatch ? watchPanel(m,m.watch,esc,icon,{compact:true}) : ''}</div>`;
   }
   function preview() {
     return `${small(`${game.size} players · ${game.films.length} films`)}${title('Your shortlist')}
@@ -152,12 +153,12 @@ function mountNight({root,data,languages,esc,icon,artwork,send,onExit}) {
       ${m?`<div class="ng-winner">${poster(m)}<div>${title(esc(m.title))}<p>${meta(m)}</p>
          <strong>${game.totals[winner].likes} of ${game.size} liked this ${fit(m)}</strong>
          <a class="ng-text" href="https://www.themoviedb.org/movie/${m.id}" target="_blank" rel="noopener noreferrer">Movie details ${icon('external')}</a>
-         </div></div><div class="ng-links">${share(winner)}${share()}</div>` :
+         </div></div>${watchPanel(m,m.watch,esc,icon)}<div class="ng-links">${share(winner)}${share()}</div>` :
         tied ? `${title('It’s a tie!')}${hint(`Surprise Me picks randomly from the ${leaders.length} tied films.`)}
           ${btn('tie',icon('shuffle')+' Surprise Me','primary ng-tie')}` :
         `${title('No likes this round')}${hint('No winner yet. Try a fresh lineup or change the preferences.')}`}
       <h2>Group votes</h2>${hint('Most likes wins. Fewer dislikes break a tie.')}
-      <div class="ng-rows">${order.map(v=>`<div class="${winner===v.i || (tied && leaders.includes(v.i))?'ng-lead':''}">${row(v.i,v)}</div>`).join('')}</div>
+      <div class="ng-rows">${order.map(v=>`<div class="${winner===v.i || (tied && leaders.includes(v.i))?'ng-lead':''}">${row(v.i,v,winner!==v.i)}</div>`).join('')}</div>
       <div class="ng-actions">${btn('end','Finish','ng-text')}${btn('remix',icon('shuffle')+' New lineup','primary')}</div>
       <div class="ng-links">${btn('edit','Change preferences','ng-text')}${!m?share():''}</div>`;
   }

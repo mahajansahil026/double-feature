@@ -380,6 +380,7 @@ export default function render({data, parentElement, setTriggerValue}) {
         <p>Double Feature helps you find your next movie. Explore films released since 2000 from India, Japan, Hollywood and beyond.</p>
         <p>Describe a story in AI Movie Finder or browse trending films, hidden gems and new releases. Rate movies to get picks based on the genres, actors and directors you enjoy.</p>
         <p>Playing with friends? Start Group Movie Night on Home and pass one phone around to choose a film together.</p>
+        <p>Open a movie to see Where to Watch in India. Listings come from JustWatch via TMDB. Some services require a subscription, rental or purchase.</p>
         <p class="about-note">It’s free to use, with no sign-in required. ${warning || listWarning ? 'Changes may only last in this tab.' : 'Your ratings, watchlist and watched history are saved in this browser.'}</p>
       </section>
       <p class="developer-credit"><span>Developed by <strong>Sahil Mahajan</strong></span></p>
@@ -642,6 +643,7 @@ export default function render({data, parentElement, setTriggerValue}) {
             : '<span>Only match</span>'}
         </div>` : ''}
         ${listControls(movie)}
+        ${watchPanel(movie,info.watch,esc,icon,{retry:!info.error})}
         ${directors}
         ${reason ? `<div class="why">${icon('spark')}<div><strong>Why this pick?</strong>
           ${esc(reason[1])}</div></div>` : ''}
