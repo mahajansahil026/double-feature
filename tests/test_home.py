@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
-from outputs import personalization, recent_movies
+from outputs import discovery, personalization, recent_movies
 
 
 def example_market(country, language, *args):
@@ -22,7 +22,8 @@ class HomeTests(unittest.TestCase):
     def render(self, provider):
         source = Path(__file__).resolve().parents[1] / "outputs" / "app.py"
         with (patch.dict(os.environ, TMDB_READ_TOKEN="offline-fixture"),
-              patch.dict(sys.modules, personalization=personalization, recent_movies=recent_movies),
+              patch.dict(sys.modules, discovery=discovery, personalization=personalization, recent_movies=recent_movies),
+              patch.object(discovery, "page", return_value=[]),
               patch.object(recent_movies, "discover", side_effect=provider)):
             app = AppTest.from_file(str(source), default_timeout=15).run()
         self.assertFalse(app.exception)

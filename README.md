@@ -14,6 +14,18 @@ Swipe across **Similar movies** or use the row arrows. Open a suggestion to rate
 
 Explore includes Indian films, Japanese-language films from Japan and English-language films from the US. Choose Featured for a mix or select a country to browse by year, original language and page. New releases and popularity refresh from TMDB, with a six-hour cache that resets when the date changes.
 
+## Trending Movies, Hidden Gems and New Releases
+
+On **Home**, tap a shortcut below the moods or choose **View all** beside a row. You can also pick a collection in **Explore**. Use **Original language** to narrow your choices. Bookmark any poster to save it for later. Movies you have rated or marked watched stay out of all three collections.
+
+- **Trending Movies** follows the first two pages of [TMDB’s weekly movie chart](https://developer.themoviedb.org/reference/trending-movies). The chart is worldwide. Numbers keep the original positions after date, language and viewing-history filters. The language menu lists available chart languages.
+- **Hidden Gems** highlights films at least one year old with a TMDB score of 7/10 or higher, 50–500 votes and a story genre. We use the vote count as an estimate of how widely known a film is. Your ratings help order matching films.
+- **New Releases** shows popular films with an original release date in the last 90 days, including today. The newest appear first. Dates refer to initial release and may differ from local cinema or streaming dates.
+
+For Hidden Gems and New Releases, the default selection combines up to 20 candidates each from India, Japan and Hollywood. Choosing one language loads up to 20 matches across countries using [TMDB Discover](https://developer.themoviedb.org/reference/discover-movie). Home previews show up to 12 titles apiece and skip movies already on a Home row. The expanded collection can therefore include titles from other rows.
+
+Public discovery results are cached for three hours, with a new date boundary each day. The app loads the feeds concurrently and keeps successful rows usable during partial outages. Personal rankings and exclusions are applied separately for each session. The feature uses the same TMDB token and adds no paid service.
+
 ## Pick a mood or get a surprise
 
 On **Home**, look below the spotlight for **What’s your mood?**. Choose one of nine moods, an original language, a maximum running time or any combination. Tap the same mood again to clear it. **Reset** restores the full homepage. These choices and recent surprises last for the current session. Your saved ratings stay separate.

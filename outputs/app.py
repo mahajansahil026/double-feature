@@ -9,6 +9,7 @@ from pathlib import Path
 import requests
 import streamlit as st
 
+import discovery
 from personalization import profile, rank, selected_people, surprise_pick
 from recent_movies import (
     COLLECTIONS, FEATURED, FIRST_YEAR, GENRES, LABELS, LANGUAGES, MARKETS, discover,
@@ -19,11 +20,16 @@ from recent_movies import (
 HERE = Path(__file__).resolve().parent
 UI = HERE / "ui"
 SORTS = ["For you", "Newest first", "Most popular"]
-OPTIONS = [FEATURED, *COLLECTIONS]
+OPTIONS = [FEATURED, *discovery.SECTIONS, *COLLECTIONS]
 SHELVES = {"IN": "Indian cinema", "JP": "From Japan", "US": "Hollywood"}
 # An editorial rotation drawn from the live catalog, with a landscape crop for Dune.
 SPOTLIGHT = (693134, 579974, 129, 157336, 372058)
 BACKDROPS = {693134: "/87IVlclAfWL6mdicU1DDuxdwXwe.jpg"}
+
+
+@st.cache_resource
+def discovery_pool():
+    return ThreadPoolExecutor(max_workers=8, thread_name_prefix="movie-discovery")
 
 
 @st.cache_resource
@@ -133,8 +139,10 @@ def handle_action():
             return
         if key == "collection" and value in OPTIONS:
             state.filters = filters(value)
-        elif key == "language" and value in LANGUAGES:
+        elif key == "language" and value in state.catalog["languages"]:
             state.filters[key] = value
+        elif state.filters["collection"] in discovery.SECTIONS:
+            return
         elif key == "year" and value in state.years:
             state.filters[key] = value
         elif key == "sort" and value in SORTS:
@@ -276,6 +284,7 @@ def card(movie, ratings, full=False):
         "poster": movie.get("poster_path"),
         "backdrop": BACKDROPS.get(mid, movie.get("backdrop_path")),
         "score": round(movie.get("vote_average") or 0, 1),
+        "votes": movie.get("vote_count", 0), "chartPosition": movie.get("chart_position"),
         "stars": ratings.get(mid, {}).get("stars", 0),
     }
 
@@ -289,8 +298,17 @@ def make_catalog(today, token):
     if state.pop("refresh_favorites", False):
         refresh_favorites(ratings, today, token)
     tastes = profile(ratings)
+    section = state.filters["collection"]
+    home_feeds = state.view == "home" and not any(state.finder.values())
+    exploring_feed = state.view == "explore" and section in discovery.SECTIONS
+    jobs = {}
+    if home_feeds:
+        jobs = discovery.start(discovery_pool(), discovery.SECTIONS, today, token)
+    elif exploring_feed:
+        jobs = discovery.start(discovery_pool(), [section], today, token, state.filters["language"])
     personal = state.view == "home" or (
-        state.view == "explore" and state.filters["sort"] == "For you")
+        state.view == "explore" and (section == discovery.GEMS if exploring_feed
+                                     else state.filters["sort"] == "For you"))
     credits = matching_credits(tastes[0], today, token) if personal else {}
     reasons = {}
     rated = [item["movie"] for item in sorted(reversed(list(ratings.values())),
@@ -301,6 +319,7 @@ def make_catalog(today, token):
     hero = []
     items = []
     finder = None
+    languages = LANGUAGES
     state.pages = 1
 
     def ordered(movies, *, expand=False, diversify=False):
@@ -320,14 +339,26 @@ def make_catalog(today, token):
 
     shown = set()
 
-    def add_shelf(title, movies, collection=None):
+    def add_shelf(title, movies, collection=None, limit=None):
         # A title may appear in both the mixed list and multiple country feeds.
-        movies = [m for m in movies if m["id"] not in shown]
+        movies = [m for m in movies if m["id"] not in shown][:limit]
         if movies:
             shown.update(m["id"] for m in movies)
             visible.update({m["id"]: m for m in movies})
             shelves.append({"title": title, "items": [m["id"] for m in movies],
                             "collection": collection})
+
+    def load_sections():
+        feeds, failed = discovery.finish(jobs)
+        if failed:
+            errors.append("Some movies couldn’t load in " + ", ".join(failed) + ".")
+        for name, candidates in feeds.items():
+            if name == discovery.GEMS:
+                # Match preferences only within qualifying films.
+                feeds[name] = ordered(candidates, diversify=True)
+            else:
+                feeds[name] = [m for m in candidates if m["id"] not in ratings and m["id"] not in watched]
+        return feeds
 
     try:
         if state.view == "home":
@@ -346,6 +377,7 @@ def make_catalog(today, token):
                 visible.update({m["id"]: m for m in picks})
             else:
                 groups = featured_rows(today, token, errors)
+                feeds = load_sections()
                 mixed = mixed_list(groups, expand=True)
                 available = {m["id"]: m for m in mixed if m.get("backdrop_path")}
                 featured = [] if personalized else [available[mid] for mid in SPOTLIGHT if mid in available]
@@ -361,12 +393,17 @@ def make_catalog(today, token):
                 visible.update({m["id"]: m for m in featured})
                 picks = mixed[:18]
                 saved = {m["id"] for m in watchlist[:18]}
-                discovery = [m for m in mixed if m["id"] not in saved][:18]
-                add_shelf("Picked for you" if personalized else "Popular now", discovery, FEATURED)
+                # Keep the chart leaders together for new viewers. Returning viewers' picks come first.
+                reserved = set() if personalized else {m["id"] for m in feeds[discovery.TRENDING][:12]}
+                excluded = saved | reserved
+                primary = [m for m in mixed if m["id"] not in excluded][:18]
+                add_shelf("Picked for you" if personalized else "Popular now", primary, FEATURED)
                 add_shelf("My watchlist", watchlist[:18], "watchlist")
                 if len(rated) > 1 or (rated and ratings[rated[0]["id"]]["stars"] < 4):
                     label = "Your top ratings" if ratings[rated[0]["id"]]["stars"] >= 4 else "Your ratings"
                     add_shelf(label, rated[:18], "rated")
+                for name, movies in feeds.items():
+                    add_shelf(name, movies, name, limit=12)
                 for country, movies in groups.items():
                     name = next(key for key, code in COLLECTIONS.items() if code == country)
                     add_shelf(SHELVES[country], ordered(movies), name)
@@ -386,7 +423,19 @@ def make_catalog(today, token):
         else:
             params = state.filters
             year = int(params["year"]) if params["year"] else None
-            if params["collection"] == FEATURED:
+            if exploring_feed:
+                items = load_sections()[section]
+                if section == discovery.TRENDING:
+                    # Only offer languages present in the weekly chart. Keep an active
+                    # selection available if the last matching film was just rated.
+                    lang = params["language"]
+                    codes = {m["original_language"] for m in items} | {"", lang}
+                    languages = {key: name for key, name in LANGUAGES.items() if key in codes}
+                    for code in sorted(codes - languages.keys()):
+                        if code.isascii() and code.isalpha() and 2 <= len(code) <= 3:
+                            languages[code] = code.upper()
+                    items = [m for m in items if not lang or m["original_language"] == lang]
+            elif params["collection"] == FEATURED:
                 groups = featured_rows(today, token, errors, year, params["sort"])
                 items = mixed_list(groups, expand=year is None)
                 if params["sort"] == "Newest first":
@@ -408,7 +457,8 @@ def make_catalog(today, token):
     state.catalog_movies = visible
     return {
         "view": state.view, "filters": state.filters,
-        "collections": OPTIONS, "languages": LANGUAGES, "sorts": SORTS,
+        "collections": OPTIONS, "languages": languages, "sorts": SORTS,
+        "sections": discovery.SECTIONS,
         "years": state.years, "query": state.query, "page": state.page, "pages": state.pages,
         "items": [m["id"] for m in items], "hero": hero, "shelves": shelves,
         "finder": finder,

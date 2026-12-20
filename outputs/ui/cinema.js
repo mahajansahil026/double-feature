@@ -1,7 +1,17 @@
 export default function render({data, parentElement, setTriggerValue}) {
   const root = parentElement.querySelector('#df');
   if (!root || !data) return;
-  const {movies, hero, view, filters} = data;
+  const {hero, view, filters} = data;
+  // The global chart can include languages outside our regular discovery menu.
+  const languageNames = Intl.DisplayNames && new Intl.DisplayNames(['en'], {type:'language'});
+  function languageName(code, label) {
+    if (!languageNames || !/^[a-z]{2,3}$/.test(code) || label !== code.toUpperCase()) return label;
+    const local = languageNames.of(code);
+    return local && local !== code ? local : label;
+  }
+  const languages = Object.fromEntries(Object.entries(data.languages).map(([k,v])=>[k,languageName(k,v)]));
+  const movies = Object.fromEntries(Object.entries(data.movies).map(([id,film])=>
+    [id,{...film,language:languageName(film.lang,film.language)}]));
   const library = root.ratingLibrary ||= ratingLibrary();
   const lists = root.movieLists ||= ratingLibrary(undefined,'lists');
   const saved = library.read();
@@ -41,6 +51,9 @@ export default function render({data, parentElement, setTriggerValue}) {
     check: 'm4 12 5 5L20 6',
     watchlist: 'M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z',
     watched: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM7.5 12l3 3 6-6',
+    trend: 'M2 18 9 11l4 4 9-10m-7 0h7v7',
+    gem: 'M2 9l5-6h10l5 6-10 12L2 9Zm0 0h20M8 9l4-6 4 6-4 12L8 9Z',
+    release: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18m-11 3 5 2.5-5 2.5Z',
     shuffle: 'M3 6h2.8c5 0 7.4 12 12.4 12H21m-3-3 3 3-3 3M3 18h2.8c1.9 0 3.2-1.7 4.3-3.5m3.8-5C15 7.7 16.3 6 18.2 6H21m-3-3 3 3-3 3',
     laugh: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM6.5 10q1.5-3 3 0m5 0q1.5-3 3 0M7 13h10a5 5 0 0 1-10 0Z',
     love: 'M12 21 3.5 12.3C-1.8 6.2 6-1 12 6.6 18-1 25.8 6.2 20.5 12.3Z',
@@ -62,6 +75,8 @@ export default function render({data, parentElement, setTriggerValue}) {
     </g></svg>`;
   const labels = {home:'Home', explore:'Explore', watchlist:'My lists', rated:'My ratings'};
   const inLists = view === 'watchlist' || view === 'watched';
+  const sections = data.sections || {};
+  const section = view === 'explore' ? sections[filters.collection] : null;
   const nav = Object.entries(labels).map(([key, label]) =>
     `<button data-view="${key}" ${key === view || (key === 'watchlist' && inLists) ? 'aria-current="page"' : ''}>
     ${icon(key === 'rated' ? 'star' : key)}${label}${key === 'rated' && data.ratedCount ?
@@ -100,8 +115,11 @@ export default function render({data, parentElement, setTriggerValue}) {
   }
 
   const stamp = new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',year:'numeric'});
-  function movieCard(id, explain = false, similar = false) {
+  function movieCard(id, explain = false, similar = false, feed = null) {
     const movie = movies[id];
+    const note = feed?.icon === 'trend' && movie.chartPosition ? '#' + movie.chartPosition + ' this week'
+      : feed?.icon === 'gem' ? movie.votes + ' votes'
+      : feed?.icon === 'release' ? stamp.format(new Date(movie.date+'T12:00:00')) : '';
     const entry = entries.get(id);
     const saved = entry?.list === 'watchlist', watched = entry?.list === 'watched';
     const action = saved ? 'Remove from watchlist' : 'Add to watchlist';
@@ -112,7 +130,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       : score(movie);
     return `<div class="tile"><button class="movie" data-open="${id}"
       aria-label="${esc(movie.title)}, ${movie.year}, ${esc(movie.language)}${movie.minutes ? ', ' + duration(movie.minutes) : ''}${movie.stars ? ', rated ' + movie.stars + ' out of 5' : ''}"
-      ${reason ? `aria-description="${esc(reason[1])}"` : ''}>
+      ${note || reason ? `aria-description="${esc([note,reason?.[1]].filter(Boolean).join('. '))}"` : ''}>
       <span class="cover">
         <span class="fallback">${esc(movie.title)}</span>
         ${artwork(movie.poster, 'poster')}
@@ -121,6 +139,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       </span>
       <span class="movie-title">${esc(movie.title)}</span>
       <span class="movie-meta">${movie.year} · ${esc(movie.language)}${movie.minutes ? ' · ' + duration(movie.minutes) : ''}</span>
+      ${note ? `<span class="feed-note ${feed.icon}">${icon(feed.icon)}${esc(note)}</span>` : ''}
       ${reason?.[0] ? `<span class="reason" title="${esc(reason[1])}">${icon('spark')}<span>${esc(reason[0])}</span></span>` : ''}
       ${inLists && entry && !similar ? `<span class="list-date">${watched ? 'Marked' : 'Saved'} ${esc(stamp.format(entry.added))}</span>` : ''}
     </button>
@@ -203,18 +222,27 @@ export default function render({data, parentElement, setTriggerValue}) {
     </section>`;
   }
 
+  function shortcuts() {
+    return `<div class="discover-links" role="group" aria-label="Movie collections">
+      ${Object.entries(sections).map(([name,feed])=>`<button data-collection="${esc(name)}"
+        class="${feed.icon}" aria-label="${esc(name)}">${icon(feed.icon)}
+        <span>${esc(feed.short)}</span>${icon('right')}</button>`).join('')}
+    </div>`;
+  }
+
   function shelf(row) {
+    const feed = sections[row.collection];
     const link = ['rated','watchlist'].includes(row.collection) ? `data-view="${row.collection}"` : `data-collection="${esc(row.collection)}"`;
-    return `<section class="shelf">
+    return `<section class="shelf${feed ? ' feed-shelf '+feed.icon : ''}" aria-label="${esc(row.title)}">
       <div class="section-title">
-        <h2>${esc(row.title)}</h2>
-        ${row.collection ? `<button class="see-all" ${link}>View all ${icon('right')}</button>` : ''}
+        <h2>${feed ? icon(feed.icon) : ''}${esc(row.title)}</h2>
+        ${row.collection ? `<button class="see-all" aria-label="View all ${esc(row.title)}" ${link}>View all ${icon('right')}</button>` : ''}
         <div class="shelf-controls">
           ${arrow('left','scroll','Scroll ' + row.title + ' left')}
           ${arrow('right','scroll','Scroll ' + row.title + ' right')}
         </div>
       </div>
-      <div class="rail">${row.items.map(id => movieCard(id, data.personalized && !['rated','watchlist'].includes(row.collection))).join('')}</div>
+      <div class="rail">${row.items.map(id => movieCard(id, data.personalized && (feed ? feed.icon === 'gem' : !['rated','watchlist'].includes(row.collection)),false,feed)).join('')}</div>
     </section>`;
   }
 
@@ -226,7 +254,8 @@ export default function render({data, parentElement, setTriggerValue}) {
   }
 
   function results() {
-    const title = view === 'search' ? `Results for “${esc(data.query)}”` : inLists ? 'My lists' : labels[view];
+    const title = view === 'search' ? `Results for “${esc(data.query)}”` : inLists ? 'My lists'
+      : section ? esc(filters.collection) : labels[view];
     const controls = inLists ? `<div class="list-switch" role="group" aria-label="Movie lists">
       <button data-view="watchlist" aria-pressed="${view==='watchlist'}">${icon('watchlist')}Watchlist <span>${data.watchCount}</span></button>
       <button data-view="watched" aria-pressed="${view==='watched'}">${icon('watched')}Watched <span>${data.watchedCount}</span></button>
@@ -235,18 +264,18 @@ export default function render({data, parentElement, setTriggerValue}) {
       ? 'Newest first. Open a film to rate it or mark it unwatched. Watched films stay out of new picks.'
       : 'Tap a bookmark to save a film. Choose <strong>Mark watched</strong> to move it to your history.'}</p>
     <p class="list-privacy">${listWarning ? esc(listWarning) : 'Saved in this browser. Anyone using this browser profile can see these lists.'}</p>`
-      : view === 'explore' ? `<div class="filters">
+      : view === 'explore' ? `<div class="filters${section ? ' feed-filters' : ''}">
       ${filter('collection','Collection', data.collections)}
-      ${filters.collection === 'Featured' ? '' : filter('language','Original language', Object.keys(data.languages), data.languages)}
-      ${filter('year','Release year', data.years)}
-      ${filter('sort','Sort by', data.sorts)}
+      ${filters.collection === 'Featured' ? '' : filter('language','Original language', Object.keys(languages), languages)}
+      ${section ? '' : filter('year','Release year', data.years) + filter('sort','Sort by', data.sorts)}
     </div>` : '';
     const empty = {
       rated: 'Open a movie, choose your stars and save your rating to see it here.',
       watchlist: 'Your watchlist is empty. Tap the bookmark on a poster to save your first movie.',
       watched: 'No movies marked yet. Open a movie and tap Mark watched to start your history.',
       search: 'No matches on this page. Search films released since 2000. You can include a year, like Jailer (2023).',
-      explore: 'No movies here yet. Try another year or language.'
+      explore: section ? 'No unseen films in this selection. Try another language or collection.'
+        : 'No movies here yet. Try another year or language.'
     };
     const recover = view === 'search'
       ? `<button class="primary" data-search-again>${icon('search')}Search again</button>`
@@ -261,6 +290,8 @@ export default function render({data, parentElement, setTriggerValue}) {
     </div>` : '';
     return `<section class="results">
       <h1>${title}</h1>
+      ${section ? `<p class="feed-intro ${section.icon}">${icon(section.icon)}<span>${esc(section.description)}
+        ${section.icon === 'gem' && data.personalized ? 'Sorted for your taste.' : ''}</span></p>` : ''}
       ${view === 'rated' ? `<div class="rating-tools">
         <p class="hint">${warning ? 'Select a movie to edit your rating.' :
           'Ratings are saved in this browser. Anyone using this browser profile can see them.'}</p>
@@ -268,7 +299,7 @@ export default function render({data, parentElement, setTriggerValue}) {
           ? '<button class="secondary" data-clear>Clear all ratings</button>' : ''}
         </div>` : ''}
       ${controls}
-      ${data.items.length ? `<div class="grid">${data.items.map(id => movieCard(id, data.personalized)).join('')}</div>` :
+      ${data.items.length ? `<div class="grid">${data.items.map(id => movieCard(id, data.personalized, false, section)).join('')}</div>` :
         data.errors.length ? '' : `<div class="empty">${empty[view]}${recover}</div>`}
       ${pages}</section>`;
   }
@@ -296,6 +327,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       ${warning || listWarning ? `<div class="storage-warning" role="alert">${esc([...new Set([warning,listWarning].filter(Boolean))].join(' '))}</div>` : ''}
       ${view === 'home' ? spotlight() : ''}
       ${view === 'home' ? moodPicker() : ''}
+      ${view === 'home' && !data.finder.active ? shortcuts() : ''}
       ${errors}
       ${view === 'home' && !data.finder.active && !data.shelves.length && !data.errors.length
         ? '<div class="empty">No featured movies are available right now.<button class="primary" data-view="explore">Explore movies</button></div>' : ''}
@@ -305,7 +337,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       <section class="about" aria-labelledby="about-title">
         <h2 id="about-title">${logo}About Double Feature</h2>
         <p>Double Feature helps you find your next movie. Explore films released since 2000 from India, Japan, Hollywood and beyond.</p>
-        <p>Rate the movies you’ve seen to get recommendations based on the genres, actors and directors you enjoy.</p>
+        <p>Browse this week’s trending films, discover hidden gems and catch up on new releases. Rate movies to get picks based on the genres, actors and directors you enjoy.</p>
         <p class="about-note">It’s free to use, with no sign-in required. ${warning || listWarning ? 'Changes may only last in this tab.' : 'Your ratings, watchlist and watched history are saved in this browser.'}</p>
       </section>
       <p class="developer-credit"><span>Developed by <strong>Sahil Mahajan</strong></span></p>

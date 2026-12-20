@@ -176,6 +176,31 @@ kbd { color: #aaaab3; width: 23px; text-align: center; border: 1px solid #414149
 .steps button[aria-pressed="true"]::before { background: var(--gold); }
 
 .shelves { padding-top: 5px; }
+.trend { --accent: #ff9676; }
+.gem { --accent: #bca3ff; }
+.release { --accent: #6fdec9; }
+.discover-links {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px;
+  margin: -9px var(--pad) 30px;
+}
+.discover-links button {
+  min-height: 57px; padding: 10px 18px; gap: 12px; border: 1px solid #ffffff14;
+  background: linear-gradient(115deg,color-mix(in srgb, var(--accent) 11%, #111113),#18181b);
+  border-radius: 13px; font-size: 16px; font-weight: 680; letter-spacing: -.02em;
+}
+.discover-links button .icon:first-child, .feed-intro .icon, .feed-shelf h2 .icon {
+  color: var(--accent); width: 23px; height: 23px;
+}
+.discover-links .icon:last-child { width: 16px; opacity: .6; margin-left: auto; }
+@media (hover:hover) {
+  .discover-links button:hover { border-color: var(--accent); color: var(--accent); }
+}
+.feed-shelf h2, .feed-note, .feed-intro { display: flex; align-items: center; gap: 10px; }
+.feed-intro { color: #d3d3db; align-items: flex-start; margin-top: 12px; max-width: 70ch; }
+.feed-note { color: var(--accent); font-size: 13px; font-weight: 660; gap: 5px; margin-top: 5px; }
+.feed-note .icon { width: 15px; height: 15px; }
+.filters.feed-filters { grid-template-columns: repeat(2,minmax(0,1fr)); max-width: 640px; }
+.feed-shelf .see-all { white-space: nowrap; min-height: 40px; margin-top: 0; }
 .shelf { margin-bottom: 40px; }
 .section-title { gap: 15px; margin: 0 var(--pad) 17px; }
 h2 { font-size: clamp(23px,1.95vw,33px); font-weight: 740; line-height: 1.2; letter-spacing: -.045em; }
@@ -639,6 +664,15 @@ dialog.details {
   .steps button[aria-pressed="true"] { width: 32px; }
   .carousel button:last-child { order: 2; }
   .shelves { padding-top: 20px; }
+  .discover-links { margin: 6px var(--pad) 5px; gap: 8px; }
+  .discover-links button { flex-direction: column; gap: 6px; padding: 11px 2px; font-size: 13px; border-radius: 10px; }
+  .discover-links .icon:last-child { display: none; }
+  .feed-shelf .section-title { gap: 8px; margin-bottom: 7px; }
+  .feed-shelf h2 { gap: 7px; }
+  .feed-shelf h2 .icon, .feed-intro .icon { width: 19px; height: 19px; }
+  .feed-intro { font-size: 14px; }
+  .feed-note { font-size: 12px; }
+  .feed-filters select { padding-left: 9px; }
   .section-title { justify-content:space-between; margin-bottom:12px; }
   .shelf { margin-bottom: 27px; }
   .shelf-controls { display:none; }
@@ -714,6 +748,10 @@ dialog.details {
   nav button .icon { display: none; }
 }
 @media (max-width: 365px) {
+  .feed-shelf h2 { font-size: 19px; }
+  .feed-shelf .see-all { font-size: 13px; }
+  .discover-links button { font-size: 12px; }
+  .filters.feed-filters { grid-template-columns: 1fr; }
   .list-switch .icon { display: none; }
   .list-switch { gap: 14px; }
   nav button { font-size: 12px; }

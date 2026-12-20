@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
-from outputs import personalization, recent_movies as movies
+from outputs import discovery, personalization, recent_movies as movies
 
 
 def row(mid, group="watchlist", **extra):
@@ -43,7 +43,8 @@ class ListViewTests(unittest.TestCase):
         self.lists = restore(row(1, "watched"), row(2), row(3))
         self.catalog = [v["movie"] for v in restore(row(1), row(2), row(3), row(4)).values()]
         for context in (patch.dict(os.environ, TMDB_READ_TOKEN="offline-fixture"),
-                        patch.dict(sys.modules, personalization=personalization, recent_movies=movies),
+                        patch.dict(sys.modules, discovery=discovery, personalization=personalization, recent_movies=movies),
+                        patch.object(discovery, "page", return_value=[]),
                         patch.object(movies, "discover", return_value=(self.catalog, 1)),
                         patch.object(movies, "search_movies", return_value=({1: self.catalog[0]}, 1))):
             context.start()

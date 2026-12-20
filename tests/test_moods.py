@@ -11,7 +11,7 @@ from unittest.mock import patch
 import requests
 from streamlit.testing.v1 import AppTest
 
-from outputs import personalization, recent_movies as movies
+from outputs import discovery, personalization, recent_movies as movies
 
 
 def film(mid, genres=(35,), language="ta", **extra):
@@ -97,7 +97,8 @@ class FinderTests(unittest.TestCase):
     def test_home_scopes_picks_and_does_not_add_unrelated_favorites(self):
         source = Path(__file__).resolve().parents[1] / "outputs" / "app.py"
         with (patch.dict(os.environ, TMDB_READ_TOKEN="offline-fixture"),
-              patch.dict(sys.modules, personalization=personalization, recent_movies=movies),
+              patch.dict(sys.modules, discovery=discovery, personalization=personalization, recent_movies=movies),
+              patch.object(discovery, "page", return_value=[]),
               patch.object(movies, "discover", return_value=([film(1), film(2), film(3)], 1)) as get,
               patch.object(movies, "movie_minutes", side_effect=lambda mid, _: 90 if mid == 2 else 155)):
             app = AppTest.from_file(str(source), default_timeout=15).run()
