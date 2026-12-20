@@ -6,7 +6,7 @@ This Streamlit website uses TMDB for movies released from January 1, 2000 throug
 
 Install the packages in `requirements.txt`. Set the server secret `TMDB_READ_TOKEN` to your TMDB API Read Access Token. For local use, you can also store it in `work/tmdb-token.txt` in the extracted directory. Launch with `python -m streamlit run outputs/app.py`. Keep credentials out of Git and shared archives.
 
-Search covers all languages and countries, independent of browsing filters. Add a year in parentheses to narrow the results. Open a poster to read the synopsis, choose one to five stars and save a rating. A rating saved from search brings you home. On phones, search stays at the top while you scroll. Swipe through the spotlight and movie rows and use the bottom tabs to switch views.
+Search covers all languages and countries, independent of browsing filters. Add a year in parentheses to narrow the results. Open a poster to read the synopsis, choose one to five stars and save a rating. A rating saved from search brings you home. On phones, use the tabs below search to switch views. Swipe through the spotlight and movie rows to see more titles.
 
 Tap **More info** or a poster to see the running time, directors, cast and roles where available. **Watch trailer** opens YouTube or Vimeo in another tab. The arrow next to it offers other versions when available. Double Feature prefers official trailers in the original language, then English. The player and regional playback rules belong to the video provider. If the details service is unreachable, you can still rate the movie or try again.
 
