@@ -4,8 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const code=fs.readFileSync(path.join(__dirname,'../outputs/ui/releases.js'),'utf8');
-const {releaseDay,releaseFile,releasePlanner}=vm.runInNewContext(
-  code+'\n({releaseDay,releaseFile,releasePlanner})',{TextEncoder});
+const {resolveObjectURL}=require('node:buffer');
+const {releaseDay,releaseFile,releasePlanner,clearReleaseFiles}=vm.runInNewContext(
+  code+'\n({releaseDay,releaseFile,releasePlanner,clearReleaseFiles})',{TextEncoder,URL,Blob});
 const movie={id:7,title:'Romeo & Juliet',language:'Tamil',genres:['Drama']};
 const event={id:7,date:'2028-02-29',format:'Cinema'};
 const now=new Date('2028-02-20T12:45:30.123Z');
@@ -46,19 +47,24 @@ test('multilingual titles are escaped and folded without splitting characters or
   }
   assert.ok(file.replaceAll('\r\n ','').includes('A\\,B\\;\\\\C\\nBEGIN:VEVENT'));
 });
-test('calendar labels, weekday alignment, disabled dates and local export',()=>{
-  const p=planner(), view=p.html();
+test('calendar labels, weekday alignment, disabled dates and local export',async()=>{
+  const root={},p=planner({},root),view=p.html();
   assert.match(view,/Tuesday, 29 February 2028, 1 release/);
   assert.match(view,/<i><\/i><button data-plan="day" data-day="2028-02-01" disabled/);
   assert.match(view,/data-day="2028-02-28" disabled aria-current="date"/);
   assert.match(view,/aria-label="Previous month" disabled/);
   assert.match(view,/Romeo &amp; Juliet/);
   assert.match(view,/download="double-feature-7-IN-2028-02-29-cinema.ics"/);
-  const uri=view.match(/href="data:text\/calendar;charset=utf-8,([^"]+)"/)[1];
-  assert.equal(decodeURIComponent(uri).replace(/^DTSTAMP:.*$/m,''),
+  const uri=view.match(/href="(blob:[^"]+)"/)[1];
+  const blob=resolveObjectURL(uri);
+  assert.equal(blob.type,'text/calendar;charset=utf-8');
+  assert.equal((await blob.text()).replace(/^DTSTAMP:.*$/m,''),
     releaseFile(movie,event,'IN','India').replace(/^DTSTAMP:.*$/m,''));
   const details=p.detail(movie);
   assert.match(details,/Release dates in India/);
+  assert.ok(details.includes(uri));
+  clearReleaseFiles(root);
+  assert.equal(resolveObjectURL(uri),undefined);
   assert.doesNotMatch(view+details,/data-rate|data-list|data-watch|data-star/);
 });
 test('rapid filter changes are merged and changing month keeps language and region',()=>{

@@ -372,6 +372,7 @@ export default function render({data, parentElement, setTriggerValue}) {
   // Only replace the open dialog on a detail response. Keep the user's place,
   // carousel position and focus target intact, even if they closed it mid-load.
   const keepPage = data.detail && position === lastPosition && root.querySelector('.pending');
+  if (!keepPage) clearReleaseFiles(root);
   if (view !== 'taste') delete root.tasteSelection;
   if (view !== 'match') delete root.pairUI;
   const pairing = view === 'match' ? movieMatch({root,data,rows:saved.rows,languages,movies,movieCard,icon,esc,send}) : null;

@@ -33,6 +33,14 @@ function releaseFile(film, event, market, country, now=new Date()) {
     'TRANSP:TRANSPARENT','END:VEVENT','END:VCALENDAR',''].map(fold).join('\r\n');
 }
 
+// A direct file URL works in embedded browsers that ignore inline calendar data links.
+// A movie's details and its agenda entry share the same file until the page is replaced.
+function clearReleaseFiles(root) {
+  if(!root.releaseFiles) return;
+  for(const url of root.releaseFiles.values()) URL.revokeObjectURL(url);
+  delete root.releaseFiles;
+}
+
 function releasePlanner({root,data,movies,languages,icon,artwork,esc,send}) {
   const info=data.schedule;
   if (!info) return {html:()=>'<section class="results"><h1>Upcoming movies</h1><p>Release dates are unavailable right now.</p></section>'};
@@ -89,9 +97,13 @@ function releasePlanner({root,data,movies,languages,icon,artwork,esc,send}) {
   const formatTag=event=>`<span class="rl-tag${event.format==='Digital'?' rl-digital':''}">${esc(event.format)}</span>`;
   function download(event) {
     const movie=movies[event.id];
-    const file=releaseFile(movie,event,market,country);
-    return `<a class="rl-download" href="data:text/calendar;charset=utf-8,${encodeURIComponent(file)}"
-      download="double-feature-${movie.id}-${market}-${event.date}-${event.format==='Digital'?'digital':'cinema'}.ics"
+    const name=`double-feature-${movie.id}-${market}-${event.date}-${event.format==='Digital'?'digital':'cinema'}.ics`;
+    const files=root.releaseFiles ||= new Map();
+    if(!files.has(name)) {
+      const blob=new Blob([releaseFile(movie,event,market,country)],{type:'text/calendar;charset=utf-8'});
+      files.set(name,URL.createObjectURL(blob));
+    }
+    return `<a class="rl-download" href="${esc(files.get(name))}" download="${name}"
       aria-label="Add ${esc(movie.title)} to calendar, ${esc(event.format)}, ${display(event.date)}">${icon('release')}Add to calendar</a>`;
   }
 
