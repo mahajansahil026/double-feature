@@ -39,8 +39,15 @@ TOPICS = ("time travel", "space travel", "outer space", "heist", "revenge", "pri
           "friendship", "alien invasion", "serial killer", "survival", "robot", "superhero",
           "artificial intelligence", "dystopia", "road trip", "amnesia", "time loop")
 STOP = set("a an and any about are be best but can comedy come do english film films find for from give good "
+           "after before between since through until released "
            "i in is it like looking me movie movies of on or please recommend recommendations see show "
            "some something suggest that the to want watch with would you".split())
+DURATION = (r"(?P<number>\d{1,3}(?:\.\d+)?)\s*-?\s*(?P<unit>hours?|hrs?|h|minutes?|mins?|m)\b"
+            r"(?:\s*(?:and )?(?P<extra>\d{1,2})\s*(?:minutes?|mins?|m)\b)?")
+LIMIT_BEFORE = re.compile(r"\b(?P<cap>under|less than|shorter than|below|up to|within|at most|"
+                          r"no (?:longer|more) than|max(?:imum)?)\s+" + DURATION)
+LIMIT_AFTER = re.compile(r"(?<![\w.])" + DURATION + r"(?P<description>(?:\s+[a-z]+){0,3}?)"
+                         r"\s+(?:or (?:less|shorter)|max(?:imum)?)\b")
 
 
 class Guidance(ValueError):
@@ -97,8 +104,7 @@ def parse(prompt, today):
     title, text = reference(" ".join(prompt[:300].split()))
     text = re.sub(r"\brom[ -]?coms?\b", "romantic comedy", text.casefold())
     text = re.sub(r"(\d)h(?=\d)", r"\1h ", text)
-    text = re.sub(r"\b(\d+\s*(?:minutes?|mins?|hours?|hrs?)) or less\b", r"up to \1", text)
-    text = re.sub(r"\b(one|two|three)\s+(?=hours?|hrs?)",
+    text = re.sub(r"\b(one|two|three)[ -]+(?=hours?|hrs?)",
                   lambda m: {"one": "1 ", "two": "2 ", "three": "3 "}[m[1]], text)
     def detect(mapping):
         return {code for name, code in mapping.items() if re.search(r"\b" + re.escape(name) + r"\b", text)}
@@ -123,18 +129,17 @@ def parse(prompt, today):
         raise Guidance("I can exclude genres, but can’t verify individual scenes. Check content ratings before watching.")
 
     start, end = date(tm.FIRST_YEAR, 1, 1), today
-    years = re.findall(r"\b(?:19|20)\d\d\b", text)
+    years = re.findall(r"\b(?:(after|since|from|before|until|through)\s+)?((?:19|20)\d\d)\b", text)
     if len(years) > 2:
         raise Guidance("Use one release year or a range of two years.")
     if years:
-        first, last = int(years[0]), int(years[-1])
-        if len(years) == 1 and re.search(r"\b(after|since|from)\s+" + years[0], text):
-            first += int(bool(re.search(r"\bafter\s+" + years[0], text)))
-            last = today.year
-        elif len(years) == 1 and re.search(r"\b(before|until|through)\s+" + years[0], text):
-            first = tm.FIRST_YEAR
-            last -= int(bool(re.search(r"\bbefore\s+" + years[0], text)))
-        start, end = max(start, date(first, 1, 1)), min(today, date(last, 12, 31))
+        # Explicit bounds can appear in either order. Bare dates form an inclusive range.
+        for i, (operator, value) in enumerate(years):
+            year = int(value)
+            if operator in ("after", "since", "from") or (not operator and i == 0):
+                start = max(start, date(year + int(operator == "after"), 1, 1))
+            if operator in ("before", "until", "through") or (not operator and i == len(years) - 1):
+                end = min(end, date(year - int(operator == "before"), 12, 31))
     elif decade := re.search(r"\b((?:19|20)\d0)s\b", text):
         first = int(decade[1])
         start, end = max(start, date(first, 1, 1)), min(today, date(first + 9, 12, 31))
@@ -142,16 +147,16 @@ def parse(prompt, today):
         start = today - timedelta(days=89)
     if start > end:
         raise Guidance(f"Choose a release year between {tm.FIRST_YEAR} and {today.year}.")
-    limit = re.search(r"\b(under|less than|shorter than|below|up to|within|at most|no (?:longer|more) than|max(?:imum)?)\s+"
-                      r"(\d{1,3}(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)\b"
-                      r"(?:\s*(?:and )?(\d{1,2})\s*(?:minutes?|mins?|m)\b)?", text)
+    limit = LIMIT_BEFORE.search(text) or LIMIT_AFTER.search(text)
     minutes = 0
     if limit:
-        minutes = round(float(limit[2]) * (60 if limit[3].startswith("h") else 1)) + int(limit[4] or 0)
-        minutes -= int(limit[1] in ("under", "less than", "shorter than", "below"))
+        parts = limit.groupdict()
+        minutes = round(float(parts["number"]) * (60 if parts["unit"].startswith("h") else 1))
+        minutes += int(parts["extra"] or 0)
+        minutes -= int(parts.get("cap") in ("under", "less than", "shorter than", "below"))
         if not 1 <= minutes <= 600:
             raise Guidance("Use a length such as “under 2 hours” or “up to 90 minutes”.")
-        text = text[:limit.start()] + " " + text[limit.end():]
+        text = text[:limit.start()] + parts.get("description", "") + " " + text[limit.end():]
     # Avoid embedding a negated genre as positive evidence.
     for genre in exc:
         text = re.sub(r"\b(?:" + GENRE_WORDS[genre] + r")\b", " ", text)

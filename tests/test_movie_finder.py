@@ -61,6 +61,29 @@ class RequestTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertEqual(ai.parse("Japanese anime " + phrase, DAY).minutes, cap)
 
+    def test_time_limits_after_a_duration(self):
+        for phrase, cap in (("Japanese movies two hours or less", 120),
+                            ("Tamil movies 1h30m or shorter", 90),
+                            ("A comedy one hour and 45 minutes max", 105),
+                            ("English films 1.5 hours or less", 90),
+                            ("A 90-minute comedy or shorter", 90)):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(ai.parse(phrase, DAY).minutes, cap)
+        self.assertEqual(ai.parse("A thriller about the last two hours of a flight", DAY).minutes, 0)
+
+    def test_two_year_limits_keep_their_individual_boundaries(self):
+        for clause, first, last in (("after 2015 and before 2020", 2016, 2019),
+                                    ("before 2020 but after 2015", 2016, 2019),
+                                    ("from 2015 to 2020", 2015, 2020),
+                                    ("since 2015 and before 2020", 2015, 2019),
+                                    ("2015–2020", 2015, 2020),
+                                    ("after 2015 through 2020", 2016, 2020)):
+            with self.subTest(clause=clause):
+                p = ai.parse("Tamil thrillers " + clause, DAY)
+                self.assertEqual((p.start, p.end), (date(first, 1, 1), date(last, 12, 31)))
+        with self.assertRaises(ai.Guidance):
+            ai.parse("Movies after 2019 and before 2020", DAY)
+
     def test_ages_decades_and_negations(self):
         p = ai.parse("A Tamil comedy or thriller from the 2010s, no horror or crime", DAY)
         self.assertEqual((p.start, p.end), (date(2010, 1, 1), date(2019, 12, 31)))
@@ -92,6 +115,13 @@ class RequestTests(unittest.TestCase):
 
 
 class FinderTests(unittest.TestCase):
+    def test_dates_are_not_used_as_story_match_explanations(self):
+        p = ai.parse("Tamil thrillers after 2015 and before 2020", DAY)
+        row = film(1, genre_ids=[53], overview="After dark the crew races to get home before sunrise.")
+        with patch.object(meaning, "similarity", return_value=[[0.6]]):
+            _, reasons, _ = ai.score([row], p, None, set(), set(), {}, None)
+        self.assertNotIn("Matching words", reasons["1"][1])
+
     def test_sentence_scores_reorder_equal_candidates(self):
         pair = [film(1), film(2)]
         p = ai.parse("Two strangers travel across a desert", DAY)
