@@ -206,8 +206,17 @@ export default function render({data, parentElement, setTriggerValue}) {
         ? '<div class="empty">No featured movies are available right now.<button class="primary" data-view="explore">Explore movies</button></div>' : ''}
       ${view === 'home' ? `<div class="shelves">${data.shelves.map(shelf).join('')}</div>` : results()}
     </main>
-    <footer><img alt="TMDB" loading="lazy" src="https://upload.wikimedia.org/wikipedia/commons/8/89/Tmdb.new.logo.svg">
-      <span>Double Feature 2.1 · This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+    <footer>
+      <section class="about" aria-labelledby="about-title">
+        <h2 id="about-title">${logo}About Double Feature</h2>
+        <p>Double Feature helps you find your next movie. Explore films released since 2000 from India, Japan, Hollywood and beyond.</p>
+        <p>Rate the movies you’ve seen to get recommendations based on the genres, actors and directors you enjoy.</p>
+        <p class="about-note">It’s free to use, with no sign-in required. ${warning ? 'Ratings may only last in this tab.' : 'Your ratings are saved in this browser.'}</p>
+      </section>
+      <div class="attribution">
+        <img alt="TMDB" loading="lazy" src="https://upload.wikimedia.org/wikipedia/commons/8/89/Tmdb.new.logo.svg">
+        <span>Double Feature 2.1 · This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+      </div>
     </footer>
     <dialog aria-labelledby="film-title"></dialog>
     <div class="pending" role="status" hidden></div>
