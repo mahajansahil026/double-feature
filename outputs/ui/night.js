@@ -14,6 +14,21 @@ function newNight(size=3) {
   return {size, step:'setup', player:0, prefs:[], films:[], omit:[], ballot:[], totals:[]};
 }
 
+// Streamlit can redraw the old page while the server is fetching this round.
+function receiveNight(game, result) {
+  if (game.step!=='loading' || !result || result.roundId!==game.roundId) return false;
+  if (result.error || !result.films?.length) {
+    game.error=result.error || 'Couldn’t load the shortlist. Try again.';
+    game.step='error';
+  } else {
+    game.films=result.films;
+    game.partial=result.partial;
+    resetVotes(game);
+    game.step='preview';
+  }
+  return true;
+}
+
 function resetVotes(game) {
   game.player=0;
   game.ballot=[];
@@ -167,6 +182,16 @@ function mountNight({root,data,languages,esc,icon,artwork,send,onExit}) {
     }
   }
   function draw() {
+    clearTimeout(root.nightTimeout);
+    if (game.step==='loading') {
+      root.nightTimeout=setTimeout(()=>{
+        if (!stage.isConnected || root.movieNight!==game || game.step!=='loading') return;
+        game.step='error';
+        game.error='The movie service took too long. Try again.';
+        root.removeAttribute('aria-busy');
+        draw();
+      },Math.max(0,game.deadline-Date.now()));
+    }
     root.classList.add('in-night');
     stage.hidden=false;
     stage.innerHTML=`<div class="ng-header"><strong>${icon('family')} Group Movie Night</strong>
@@ -187,8 +212,10 @@ function mountNight({root,data,languages,esc,icon,artwork,send,onExit}) {
   }
   function build() {
     game.step='loading';
+    game.roundId=Date.now();
+    game.deadline=game.roundId+22000;
     draw();
-    send({kind:'night',players:game.prefs.map(p=>({...p})),omit:game.omit.slice()});
+    send({kind:'night',roundId:game.roundId,players:game.prefs.map(p=>({...p})),omit:game.omit.slice()});
   }
   function vote(value) {
     if (game?.step!=='vote' || game.exiting || game.ballot.length>=game.films.length) return;
@@ -268,18 +295,7 @@ function mountNight({root,data,languages,esc,icon,artwork,send,onExit}) {
       vote(dx>0?1:-1);
   };
   if (game) {
-    if (game.step==='loading') {
-      const {films,partial,error}=data.nightResult || {};
-      if (error || !films?.length) {
-        game.error=error || 'Couldn’t load the shortlist. Try again.';
-        game.step='error';
-      } else {
-        game.films=films;
-        game.partial=partial;
-        resetVotes(game);
-        game.step='preview';
-      }
-    }
+    receiveNight(game,data.nightResult);
     draw();
   }
   return ()=>{

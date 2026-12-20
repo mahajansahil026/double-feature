@@ -4,8 +4,8 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {runInNewContext} = require('node:vm');
 const source = readFileSync(join(__dirname, '../outputs/ui/night.js'), 'utf8');
-const {newNight, resetVotes, lockBallot, outcome, decideTie, nightMessage} = runInNewContext(
-  source + '\n({newNight, resetVotes, lockBallot, outcome, decideTie, nightMessage})');
+const {newNight, receiveNight, resetVotes, lockBallot, outcome, decideTie, nightMessage} = runInNewContext(
+  source + '\n({newNight, receiveNight, resetVotes, lockBallot, outcome, decideTie, nightMessage})');
 
 function group(size=2) {
   const game=newNight(size);
@@ -18,6 +18,19 @@ function lock(game,votes) {
   game.ballot=votes;
   assert.equal(lockBallot(game),true);
 }
+test('intermediate renders and stale replies do not interrupt a pending shortlist',()=>{
+  const game=group();
+  Object.assign(game,{step:'loading',roundId:2});
+  assert.equal(receiveNight(game,null),false);
+  assert.equal(receiveNight(game,{roundId:1,error:'late reply'}),false);
+  assert.equal(game.step,'loading');
+  assert.equal(receiveNight(game,{roundId:2,films:game.films}),true);
+  assert.equal(game.step,'preview');
+  assert.equal(receiveNight(game,{roundId:2,error:'duplicate reply'}),false);
+  Object.assign(game,{step:'loading',roundId:3});
+  assert.equal(receiveNight(game,{roundId:3,error:'try again'}),true);
+  assert.equal(game.step,'error');
+});
 test('a locked vote is discarded and cannot be counted twice',()=>{
   const game=group();
   lock(game,[1,0,-1,1,0]);

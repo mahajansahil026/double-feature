@@ -54,8 +54,8 @@ def handle_action():
     kind = action.get("kind")
     state.revision += 1
     state.notice = ""
-    if kind == "night" and state.view == "home":
-        state.night_request = {k: action.get(k, []) for k in ("players", "omit")}
+    if kind == "night" and state.view == "home" and type(action.get("roundId")) is int:
+        state.night_request = {k: action.get(k, []) for k in ("players", "omit", "roundId")}
         state.film_path = []
         state.surprise_id = None
         return
@@ -532,8 +532,8 @@ def make_view(today, token):
     return {
         **state.catalog, "detail": detail, "revision": state.revision,
         "nightGenres": GENRES if state.view == "home" else {},
-        "nightResult": movie_night.build(request, today, token, discovery_pool(), card)
-        if request is not None else None,
+        "nightResult": (dict(movie_night.build(request, today, token, discovery_pool(), card),
+                             roundId=request["roundId"]) if request is not None else None),
         "movies": {str(mid): card(movie, state.ratings, mid in full)
                    for mid, movie in visible.items()},
         "notice": state.get("notice", ""),

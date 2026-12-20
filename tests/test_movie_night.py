@@ -104,7 +104,7 @@ class MovieNightTests(unittest.TestCase):
             self.assertFalse(app.exception)
             fetch.assert_not_called()
             state = app.session_state
-            state["night_request"] = {"players": [TAMIL, TAMIL]}
+            state["night_request"] = {"players": [TAMIL, TAMIL], "roundId": 1}
             app.run()
             self.assertFalse(app.exception)
             fetch.assert_called_once()
