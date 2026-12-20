@@ -1,170 +1,309 @@
-"""Regional TMDB discovery and local genre-based recommendations."""
+"""Movie catalog for the public Double Feature app."""
 
-import os
-import re
-from collections import Counter
 from datetime import date
-from math import sqrt
+from itertools import zip_longest
+from math import isfinite
+import re
 
 import requests
 import streamlit as st
 
-
-LANGUAGES = {"English": "en", "Hindi": "hi", "Tamil": "ta", "Telugu": "te", "Malayalam": "ml",
-             "Kannada": "kn", "Bengali": "bn", "Marathi": "mr", "Punjabi": "pa", "Gujarati": "gu",
-             "Japanese": "ja", "Korean": "ko", "Spanish": "es", "French": "fr", "Mandarin Chinese": "zh"}
-REGIONS = {"India": "IN", "United States": "US", "United Kingdom": "GB", "Canada": "CA",
-           "Australia": "AU", "United Arab Emirates": "AE", "Singapore": "SG", "Japan": "JP",
-           "South Korea": "KR", "Spain": "ES", "France": "FR", "Germany": "DE", "China": "CN"}
-GENRES = {28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy", 80: "Crime",
-          99: "Documentary", 18: "Drama", 10751: "Children's", 14: "Fantasy", 27: "Horror",
-          10402: "Musical", 9648: "Mystery", 10749: "Romance", 878: "Sci-Fi",
-          53: "Thriller", 10752: "War", 37: "Western"}
+if __package__:
+    from .personalization import profile, rank
+else:
+    from personalization import profile, rank
 
 
-def window_start(today):
+FIRST_YEAR = 2000
+FEATURED = "Featured"
+COLLECTIONS = {
+    "India": "IN", "Japan": "JP", "Hollywood (USA)": "US", "Worldwide": "",
+    "United Kingdom": "GB", "Canada": "CA", "Australia": "AU",
+    "United Arab Emirates": "AE", "Singapore": "SG", "South Korea": "KR",
+    "Spain": "ES", "France": "FR", "Germany": "DE", "China": "CN",
+}
+# Each featured market earns its own places, independent of global popularity.
+MARKETS = (("IN", ""), ("JP", "ja"), ("US", "en"))
+LANGUAGES = {
+    "": "All languages", "hi": "Hindi", "ta": "Tamil", "te": "Telugu",
+    "ml": "Malayalam", "kn": "Kannada", "bn": "Bengali", "mr": "Marathi",
+    "pa": "Punjabi", "gu": "Gujarati", "or": "Odia", "as": "Assamese",
+    "ur": "Urdu", "ja": "Japanese", "en": "English", "ko": "Korean",
+    "es": "Spanish", "fr": "French", "zh": "Chinese", "de": "German",
+}
+GENRES = {
+    28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy", 80: "Crime",
+    99: "Documentary", 18: "Drama", 10751: "Family", 14: "Fantasy", 27: "Horror",
+    10402: "Music", 9648: "Mystery", 10749: "Romance", 878: "Sci-Fi",
+    53: "Thriller", 10752: "War", 37: "Western",
+}
+LABELS = {"language": LANGUAGES, "genre": GENRES,
+          "country": {code: name for name, code in COLLECTIONS.items() if code}}
+LABELS["country"]["US"] = "the US"
+
+
+def movie_label(movie):
+    code = movie["original_language"]
+    language = LANGUAGES.get(code, code.upper())
+    return f"{movie['title']} ({movie['release_date'][:4]}) · {language}"
+
+
+def eligible(movie, today, year=None, language=""):
+    """Apply the same release dates to search results, collections and similar movies."""
+    if not isinstance(movie, dict) or movie.get("media_type", "movie") != "movie":
+        return False
     try:
-        return today.replace(year=today.year-4)
-    except ValueError:  # Leap day when crossing a non-leap century.
-        return today.replace(year=today.year-4, day=28)
+        released = date.fromisoformat(movie.get("release_date") or "")
+    except (TypeError, ValueError):
+        return False
+    return (
+        date(FIRST_YEAR, 1, 1) <= released <= today
+        and (year is None or released.year == year)
+        and type(movie.get("id")) is int and movie["id"] > 0
+        and isinstance(movie.get("title"), str) and movie["title"].strip()
+        and isinstance(movie.get("original_language"), str) and movie["original_language"]
+        and (not language or movie["original_language"] == language)
+        and not movie.get("adult") and not movie.get("video") and not movie.get("softcore")
+    )
 
 
-@st.cache_data(ttl=21600, max_entries=128, show_spinner=False)
-def discover(language, region, today, _token):
-    start = window_start(today)
-    params = {"with_original_language": language, "region": region, "with_release_type": "2|3|4",
-              "primary_release_date.gte": start.isoformat(), "primary_release_date.lte": today.isoformat(),
-              "release_date.gte": start.isoformat(), "release_date.lte": today.isoformat(),
-              "include_adult": "false", "include_video": "false", "language": "en-US"}
-    movies = {}
-    for order, pages in (("popularity.desc", 3), ("primary_release_date.desc", 2)):
-        for page in range(1, pages + 1):
-            response = requests.get("https://api.themoviedb.org/3/discover/movie",
-                                    params=dict(params, sort_by=order, page=page),
-                                    headers={"Authorization": "Bearer " + _token}, timeout=(4, 10))
-            response.raise_for_status()
-            data = response.json()
-            for movie in data["results"]:
-                released = movie.get("release_date") or ""
-                if (start.isoformat() <= released <= today.isoformat() and movie.get("title")
-                        and movie.get("original_language") == language and not movie.get("adult")):
-                    movies[movie["id"]] = movie
-            if page >= data["total_pages"]:
+def fetch_json(endpoint, params, token):
+    headers = {"Authorization": "Bearer " + token}
+    options = {"language": "en-US", "include_adult": "false", **params}
+    timeout = (1.5, 3) if endpoint.startswith("person/") else (3, 8)
+    # Some networks can reach only one of TMDB's two API hostnames.
+    for host in ("api.tmdb.org", "api.themoviedb.org"):
+        try:
+            response = requests.get(f"https://{host}/3/{endpoint}", params=options,
+                                    headers=headers, timeout=timeout)
+        except (requests.ConnectionError, requests.Timeout):
+            if host == "api.tmdb.org":
+                continue
+            raise
+        # Only try another gateway for temporary gateway failures.
+        if response.status_code not in (502, 503, 504):
+            break
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict):
+        raise requests.RequestException("Invalid movie response")
+    return payload
+
+
+def fetch_page(endpoint, params, token):
+    payload = fetch_json(endpoint, params, token)
+    if (not isinstance(payload.get("results"), list)
+            or type(payload.get("total_pages")) is not int or payload["total_pages"] < 0):
+        raise requests.RequestException("Invalid movie list")
+    return payload["results"], min(payload["total_pages"], 500)
+
+
+def filtered(movies, today, year=None, language=""):
+    """Keep valid films usable if individual optional TMDB fields are malformed."""
+    result = {}
+    for movie in movies:
+        if not eligible(movie, today, year, language):
+            continue
+        item = movie.copy()
+        genres = item.get("genre_ids")
+        item["genre_ids"] = [g for g in genres if type(g) is int] if isinstance(genres, list) else []
+        for field in ("vote_average", "vote_count", "popularity"):
+            value = item.get(field)
+            if (type(value) not in (int, float) or value < 0 or
+                    (type(value) is float and not isfinite(value))):
+                item[field] = 0
+        for field in ("overview", "backdrop_path", "poster_path"):
+            if not isinstance(item.get(field), str):
+                item.pop(field, None)
+        countries = item.get("origin_country")
+        if not isinstance(countries, list):
+            item.pop("origin_country", None)
+        result.setdefault(item["id"], item)
+    return result
+
+
+def records(payload, section, key="results"):
+    group = payload.get(section)
+    rows = group.get(key) if isinstance(group, dict) else None
+    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+
+def movie_signals(payload):
+    """Keep credit IDs on the server. Never join on names alone."""
+    people = {}
+    for person in records(payload, "credits", "crew"):
+        pid = person.get("id")
+        if (person.get("job") == "Director" and type(pid) is int and pid > 0
+                and isinstance(person.get("name"), str) and person["name"]):
+            people["director", pid] = ("director", pid, person["name"], 1.0)
+    leads = 0
+    for person in records(payload, "credits", "cast"):
+        pid = person.get("id")
+        if (type(pid) is int and pid > 0 and ("actor", pid) not in people
+                and isinstance(person.get("name"), str) and person["name"]):
+            people["actor", pid] = ("actor", pid, person["name"], (1.0, 0.6, 0.4)[leads])
+            leads += 1
+            if leads == 3:
                 break
-    return list(movies.values())
+    countries = payload.get("origin_country")
+    return {"people": list(people.values()),
+            "origin_country": countries if isinstance(countries, list) else []}
 
 
 @st.cache_data(ttl=21600, max_entries=256, show_spinner=False)
-def search_movies(query, language, region, today, _token):
-    year = re.fullmatch(r"(.+?)\s+\(?(\d{4})\)?", query)
-    params = {"query": year[1] if year else query, "region": region, "include_adult": "false",
-              "language": "en-US"}
-    if year:
-        params["primary_release_year"] = year[2]
-    found = {}
-    for page in range(1, 4):
-        response = requests.get("https://api.themoviedb.org/3/search/movie",
-                                params=dict(params, page=page),
-                                headers={"Authorization": "Bearer " + _token}, timeout=(4, 10))
-        response.raise_for_status()
-        data = response.json()
-        for movie in data["results"]:
-            if (movie.get("original_language") == language and not movie.get("adult")
-                    and movie.get("title") and window_start(today).isoformat()
-                    <= (movie.get("release_date") or "") <= today.isoformat()):
-                found[movie["id"]] = movie
-        if page >= data["total_pages"]:
+def filmography(pid, today, _token):
+    """Cache public acting and directing credits separately from viewer ratings."""
+    payload = fetch_json(f"person/{pid}/movie_credits", {}, _token)
+    if payload.get("id") != pid:
+        raise requests.RequestException("Mismatched person credits")
+    result = {}
+    for role, field in (("actor", "cast"), ("director", "crew")):
+        rows = payload.get(field)
+        rows = rows if isinstance(rows, list) else []
+        if role == "director":
+            rows = [m for m in rows if isinstance(m, dict) and m.get("job") == "Director"]
+        films = list(filtered(rows, today).values())
+        films.sort(key=lambda m: -(m.get("vote_count") or 0))
+        result[role] = films[:60]
+    return result
+
+
+def trailers(videos, language):
+    """Use only trailer records with a valid provider ID, never a supplied URL."""
+    options = {}
+    for video in videos:
+        if video.get("type") != "Trailer":
+            continue
+        site, key = video.get("site"), video.get("key")
+        if not isinstance(key, str):
+            continue
+        if site == "YouTube" and re.fullmatch(r"[a-zA-Z0-9_-]{11}", key):
+            url = "https://www.youtube.com/watch?v=" + key
+        elif site == "Vimeo" and re.fullmatch(r"[0-9]{1,12}", key):
+            url = "https://vimeo.com/" + key
+        else:
+            continue
+        code = video.get("iso_639_1")
+        if not isinstance(code, str):
+            code = ""
+        name = video.get("name") if isinstance(video.get("name"), str) else "Trailer"
+        # Some Japanese promos are marked as trailers even though 特報 means teaser.
+        promo = bool(re.search(r"特報|teaser|promo|festival|fest [0-9]", name, re.IGNORECASE))
+        if promo:
+            continue
+        priority = (bool(video.get("official")), code == language, code == "en")
+        options.setdefault(url, (priority, {"url": url, "site": site, "name": name,
+                                           "language": LANGUAGES.get(code, "")}))
+    ranked = sorted(options.values(), key=lambda item: item[0], reverse=True)
+    return [item[1] for item in ranked[:4]]
+
+
+@st.cache_data(ttl=21600, max_entries=512, show_spinner=False)
+def film_details(mid, language, today, _token):
+    """Cache public metadata only. Viewer-specific exclusions happen after lookup."""
+    payload = fetch_json(f"movie/{mid}", {
+        "append_to_response": "credits,videos,recommendations,similar",
+        "include_video_language": ",".join(dict.fromkeys((language, "en", "null"))),
+    }, _token)
+    if payload.get("id") != mid:
+        raise requests.RequestException("Mismatched movie details")
+    directors = list(dict.fromkeys(
+        person["name"] for person in records(payload, "credits", "crew")
+        if person.get("job") == "Director" and isinstance(person.get("name"), str)
+        and person["name"].strip()
+    ))
+    cast = []
+    seen = set()
+    for person in records(payload, "credits", "cast"):
+        if not isinstance(person.get("name"), str) or not person["name"].strip():
+            continue
+        pid = person["id"] if type(person.get("id")) is int else person["name"]
+        if pid in seen:
+            continue
+        seen.add(pid)
+        cast.append({"name": person["name"], "role": person.get("character") or "",
+                     "photo": person.get("profile_path")})
+        if len(cast) == 10:
             break
-    return found
+    # Preserve TMDB ordering within each group, leading with same-language titles.
+    related = filtered(records(payload, "recommendations") + records(payload, "similar"), today)
+    related.pop(mid, None)
+    candidates = sorted(related.values(), key=lambda m: m["original_language"] != language)
+    minutes = payload.get("runtime")
+    signals = movie_signals(payload)
+    return {
+        "directors": directors, "cast": cast,
+        **({"signals": signals} if any(signals.values()) else {}),
+        "runtime": minutes if type(minutes) is int and minutes > 0 else None,
+        "trailers": trailers(records(payload, "videos"), language),
+        "related": candidates,
+    }
 
 
-def rate_recent(language, region, today, token):
-    saved = st.session_state.setdefault("recent_movie_ratings", {})
-    with st.form("recent_title_search"):
-        title = st.text_input("Search for a recent movie", placeholder="Jailer (2023)", max_chars=150)
-        if st.form_submit_button("Search movies"):
-            st.session_state["recent_query"] = title.strip()
-    query = st.session_state.get("recent_query")
-    if query:
+@st.cache_data(ttl=21600, max_entries=256, show_spinner=False)
+def search_movies(query, today, page, _token):
+    """Search all countries so a browsing filter cannot hide a known title."""
+    literal = query = query.strip()
+    year = None
+    match = re.fullmatch(r"(.+?)\s*\((\d{4})\)", query)
+    explicit_year = bool(match)
+    if not match:
+        # Leave numbers in titles like Wonder Woman 1984 and Blade Runner 2049 intact.
+        match = re.fullmatch(r"(.+?)\s+(\d{4})", query)
+        if match and not FIRST_YEAR <= int(match[2]) <= today.year:
+            match = None
+    if match:
+        query, year = match[1], int(match[2])
+    if not query or (year is not None and not FIRST_YEAR <= year <= today.year):
+        return {}, 0
+    params = {"query": query, "page": page}
+    if year is not None:
+        params["primary_release_year"] = year
+    movies, pages = fetch_page("search/movie", params, _token)
+    if year is not None and not explicit_year and page == 1:
+        # A trailing year can be part of a title. Include literal matches first.
         try:
-            found = search_movies(query, language, region, today, token)
+            exact, _ = fetch_page("search/movie", {"query": literal, "page": 1}, _token)
         except requests.RequestException:
-            st.warning("Movie search is unavailable. Try again in a moment.")
-            found = None
-        if found:
-            def label(mid):
-                film = found[mid]
-                return f"{film['title']} ({film['release_date'][:4]})"
-            mid = st.selectbox("Movie to rate", list(found), format_func=label)
-            stars = st.radio("Your rating", [1, 2, 3, 4, 5], horizontal=True,
-                             index=saved.get(mid, {}).get("stars", 4) - 1, key=f"recent_stars_{mid}")
-            if st.button("Save movie rating"):
-                saved[mid] = {"title": label(mid), "genres": found[mid].get("genre_ids", []), "stars": stars}
-                st.success(f"Saved {stars}/5 for {label(mid)}.")
-        elif found == {}:
-            st.info("No recent title matched. Check the spelling, year, or original language.")
-    if saved:
-        with st.expander("Your recent movie ratings"):
-            for mid, film in list(saved.items()):
-                st.write(f"{film['title']} · {film['stars']}/5")
-                if st.button("Remove rating", key=f"remove_recent_{mid}"):
-                    del saved[mid]
-                    st.rerun()
-    return saved
+            exact = []
+        matches = {mid: m for mid, m in filtered(exact, today).items()
+                   if m["title"].casefold() == literal.casefold()}
+        return {**matches, **filtered(movies, today, year)}, max(pages, int(bool(matches)))
+    return filtered(movies, today, year), pages
 
 
-def recommend(movies, ratings, catalog_genres, recent_ratings=None):
-    recent_ratings = recent_ratings or {}
-    tastes = Counter(g for m, stars in ratings.items() if stars >= 4 for g in catalog_genres[m])
-    for film in recent_ratings.values():
-        if film["stars"] >= 4:
-            tastes.update(GENRES[g] for g in film["genres"] if g in GENRES)
-    def match(movie):
-        ids = set(movie.get("genre_ids", []))
-        common = [GENRES[g] for g in ids if g in GENRES and tastes[GENRES[g]]]
-        common.sort(key=lambda g: (-tastes[g], g))
-        score = sum(tastes[g] for g in common) / sqrt(max(1, len(ids)))
-        return score, common
-    scored = [(movie, *match(movie)) for movie in movies if movie["id"] not in recent_ratings]
-    return sorted(scored, key=lambda item: (item[1], item[0].get("popularity", 0),
-                                            item[0]["release_date"], -item[0]["id"]), reverse=True)[:10]
+@st.cache_data(ttl=21600, max_entries=512, show_spinner=False)
+def discover(country, language, year, newest, page, today, _token):
+    start = date(year or FIRST_YEAR, 1, 1)
+    end = min(today, date(year or today.year, 12, 31))
+    params = {
+        "primary_release_date.gte": start.isoformat(),
+        "primary_release_date.lte": end.isoformat(),
+        "include_video": "false", "page": page,
+        "sort_by": "primary_release_date.desc" if newest else "popularity.desc",
+    }
+    # A release region can include re-releases of much older foreign films.
+    if country:
+        params["with_origin_country"] = country
+    if language:
+        params["with_original_language"] = language
+    movies, pages = fetch_page("discover/movie", params, _token)
+    found = list(filtered(movies, today, year, language).values())
+    if country:
+        found = [dict(movie, origin_country=[country]) for movie in found]
+    return found, pages
 
 
-def render(work, ratings, genres):
-    st.subheader("Recent picks for you")
-    today = date.today()
-    st.caption(f"Theatrical and digital releases from {window_start(today):%d %b %Y} to {today:%d %b %Y}.")
-    left, right = st.columns(2)
-    language = left.selectbox("Original language", LANGUAGES)
-    region = right.selectbox("Release region", REGIONS)
-    st.image("https://upload.wikimedia.org/wikipedia/commons/8/89/Tmdb.new.logo.svg", width=55)
-    st.caption("This product uses the TMDB API but is not endorsed or certified by TMDB.")
-    token = os.environ.get("TMDB_READ_TOKEN", "").strip()
-    path = work / "tmdb-token.txt"
-    if not token and path.is_file():
-        token = path.read_text(encoding="utf-8-sig").strip()
-    if not token:
-        st.info("To enable recent picks, save your free TMDB API Read Access Token in work/tmdb-token.txt, then refresh.")
-        st.link_button("Open TMDB API settings", "https://www.themoviedb.org/settings/api")
-        return
-    recent_ratings = rate_recent(LANGUAGES[language], REGIONS[region], today, token)
-    try:
-        with st.spinner("Finding recent releases…"):
-            movies = discover(LANGUAGES[language], REGIONS[region], today, token)
-    except requests.RequestException as error:
-        status = error.response.status_code if error.response is not None else None
-        message = {401: "Check your API Read Access Token.", 403: "TMDB denied access for these credentials.",
-                   429: "TMDB is rate-limiting requests. Try again later."}
-        st.warning(message.get(status, "Could not reach TMDB. Check your connection and try again."))
-        return
-    if not movies:
-        st.info("No matching releases found. Try another language or region.")
-        return
-    st.caption(f"Found {len(movies)} candidates. Four- and five-star ratings personalize your picks. Rated recent movies are hidden.")
-    for movie, _, matches in recommend(movies, ratings, genres, recent_ratings):
-        st.markdown("**" + movie["title"] + "**")
-        reason = "Matches your taste in " + ", ".join(matches[:2]) if matches else "Popular or recent in this selection"
-        st.caption(f"{movie['release_date']} · {reason}")
-        if movie.get("overview"):
-            st.write(movie["overview"])
-        st.link_button("Movie details", f"https://www.themoviedb.org/movie/{movie['id']}")
+def recommend(movies, ratings):
+    """Rank a supplied list without making network requests."""
+    return rank(movies, ratings, profile(ratings), {}, LABELS)
+
+
+def interleave(groups, movie_of=lambda item: item[0]):
+    """Alternate markets, skipping co-productions already shown."""
+    seen = set()
+    for row in zip_longest(*groups):
+        for entry in row:
+            if entry and movie_of(entry)["id"] not in seen:
+                seen.add(movie_of(entry)["id"])
+                yield entry

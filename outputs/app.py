@@ -1,98 +1,374 @@
-"""Local Streamlit interface for Double Feature."""
+"""Double Feature website. All movie API requests and viewer state stay server-side."""
 
-import hashlib
-import json
-from collections import Counter
+import base64
+import os
+from concurrent.futures import ThreadPoolExecutor, wait
+from datetime import date
 from pathlib import Path
 
-import lightgbm as lgb
-import pandas as pd
+import requests
 import streamlit as st
 
-from final_evaluation import MODEL_HASH, rankings
-from genre_recommender import load_genres
-from movielens_step1 import load_movie_titles
-from popularity_baseline import fit_popularity, read_rows
-
+from personalization import profile, rank, selected_people
+from recent_movies import (
+    COLLECTIONS, FEATURED, FIRST_YEAR, GENRES, LABELS, LANGUAGES, MARKETS, discover,
+    film_details, filmography, interleave, search_movies,
+)
 
 HERE = Path(__file__).resolve().parent
-WORK = HERE.parent / "work"
-st.set_page_config(page_title="Double Feature", page_icon="🎬", layout="wide")
+UI = HERE / "ui"
+SORTS = ["For you", "Newest first", "Most popular"]
+OPTIONS = [FEATURED, *COLLECTIONS]
+SHELVES = {"IN": "Indian cinema", "JP": "From Japan", "US": "Hollywood"}
+# An editorial rotation drawn from the live catalog, with a landscape crop for Dune.
+SPOTLIGHT = (693134, 579974, 129, 157336, 372058)
+BACKDROPS = {693134: "/87IVlclAfWL6mdicU1DDuxdwXwe.jpg"}
 
 
 @st.cache_resource
-def load_demo():
-    assets = HERE.parent / "assets"
-    path = assets / "collaborative_no_genre.txt"
-    if hashlib.sha256(path.read_bytes()).hexdigest() != MODEL_HASH:
-        raise ValueError("Model checksum differs from the final experiment.")
-    model = lgb.Booster(model_file=str(path))
-    from reproduce import prepare_data
-    prepare_data()
-    totals = json.loads((assets / "popularity.json").read_text())
-    popularity = [movie for movie, _ in totals]
-    votes = Counter(dict(totals))
-    neighbors = dict(read_rows(assets / "neighbors.jsonl.gz"))
-    movies = WORK / "ml-1m/movies.dat"
-    return load_movie_titles(movies), (popularity, votes, neighbors, load_genres(movies), model)
+def optional_pool():
+    """Keep optional lookups bounded even if several viewers rate movies at once."""
+    return ThreadPoolExecutor(max_workers=8, thread_name_prefix="movie-credits")
 
 
-titles, inputs = load_demo()
-if st.query_params.get("study") == "1":
-    from viewer_study import render
-    render(titles, inputs)
-    st.stop()
-popularity, votes, neighbors, genres, model = inputs
-ratings = st.session_state.setdefault("ratings", {})
-with st.sidebar:
-    st.header("Your ratings")
-    movie = st.selectbox("Find a movie", popularity, format_func=titles.__getitem__)
-    # The movie ID in the widget key restores the saved score when editing a title.
-    stars = st.radio("Stars", [1, 2, 3, 4, 5], index=ratings.get(movie, 4) - 1,
-                     horizontal=True, key=f"stars_{movie}")
-    if st.button("Save rating", type="primary"):
-        ratings[movie] = stars
-    if ratings:
-        st.caption(f"{len(ratings)} rated · Ratings stay in this browser session.")
-        st.dataframe([{"Movie": titles[m], "Stars": s} for m, s in ratings.items()], hide_index=True)
-        if movie in ratings and st.button("Remove selected rating"):
-            del ratings[movie]
-            st.rerun()
+def filters(collection):
+    country = COLLECTIONS.get(collection)
+    return {"collection": collection, "language": dict(MARKETS).get(country, ""),
+            "year": "", "sort": SORTS[0]}
 
-st.title("Double Feature")
-view = st.sidebar.radio("Browse", ["MovieLens demo", "Recent picks"],
-                        index=int(st.query_params.get("recent") == "1"))
-if view == "Recent picks":
-    from recent_movies import render
-    render(WORK, ratings, genres)
-    st.stop()
-if not ratings:
-    st.write("Search for a movie in the sidebar and save a rating. Try five films to compare your personal picks.")
-    st.subheader("Popular movies")
-    st.table(pd.DataFrame({"Movie": [titles[m] for m in popularity[:10]],
-                          "Positive training ratings": [votes[m] for m in popularity[:10]]},
-                         index=range(1, 11)))
-elif len(ratings) == len(popularity):
-    st.info("You have rated every movie in the catalog.")
-else:
-    profile = [(m, s, 0) for m, s in ratings.items()]
-    lists, _ = rankings(profile, set(ratings), *inputs)
-    personal, comparison = st.tabs(["Personalized top 10", "Compare models"])
-    with personal:
-        st.caption("The frozen LightGBM model ranks movies using collaborative similarity, training popularity, and your profile size.")
-        liked = {m: dict(neighbors.get(m, ())) for m, s in ratings.items() if s >= 4}
-        picks = []
-        for candidate in lists["Frozen LightGBM"]:
-            similar = [(scores[candidate], m) for m, scores in liked.items() if candidate in scores]
-            signal = ("Shares an audience with " + titles[max(similar)[1]] if similar
-                      else f"{votes[candidate]:,} positive training ratings")
-            picks.append({"Movie": titles[candidate], "Genres": ", ".join(genres[candidate]), "Model signal": signal})
-        st.table(pd.DataFrame(picks, index=range(1, len(picks) + 1)))
-    with comparison:
-        columns = {name: [titles[m] for m in lists[key]] for name, key in
-                   [("Personalized", "Frozen LightGBM"), ("Popularity", "Popularity"), ("Collaborative", "Collaborative")]}
-        st.table(pd.DataFrame(columns, index=range(1, len(columns["Personalized"]) + 1)))
 
-with st.expander("Held-out test results"):
-    report = (HERE / "FINAL_RESULTS.md").read_text(encoding="utf-8")
-    st.markdown("\n".join(line for line in report.split("## Paired seed-size")[0].splitlines() if line.startswith("|")))
+def handle_action():
+    state = st.session_state
+    action = state.cinema.action
+    if not isinstance(action, dict):
+        return
+    kind = action.get("kind")
+    state.revision += 1
+    state.notice = ""
+    if kind == "details":
+        mid = action.get("id")
+        if type(mid) is not int or mid not in state.visible:
+            return
+        previous = state.film_path if action.get("fromDetail") else []
+        state.film_path = [*previous[-9:], state.visible[mid]]
+        return
+    if kind == "back" and len(state.film_path) > 1:
+        state.film_path.pop()
+        return
+    if kind == "retryDetails" and state.film_path:
+        return
+    state.film_path = []
+    if kind == "navigate" and action.get("view") in ("home", "explore", "rated"):
+        state.view = action["view"]
+        if action.get("collection") in OPTIONS:
+            state.filters = filters(action["collection"])
+        state.page = 1
+    elif kind == "search" and isinstance(action.get("query"), str):
+        query = str(action.get("query", ""))[:150].strip()
+        state.query = query
+        state.view = "search" if query else "home"
+        state.page = 1
+    elif kind == "filter" and state.view == "explore":
+        key, value = action.get("key"), action.get("value")
+        if not isinstance(value, str):
+            return
+        if key == "collection" and value in OPTIONS:
+            state.filters = filters(value)
+        elif key == "language" and value in LANGUAGES:
+            state.filters[key] = value
+        elif key == "year" and value in state.years:
+            state.filters[key] = value
+        elif key == "sort" and value in SORTS:
+            state.filters[key] = value
+        state.page = 1
+    elif kind == "page" and type(action.get("step")) is int and action["step"] in (-1, 1):
+        state.page = max(1, min(state.page + action["step"], state.pages))
+    elif kind == "rate":
+        mid = action.get("id")
+        if type(mid) is not int or mid not in state.visible:
+            return
+        movie = state.visible[mid]
+        stars = action.get("stars")
+        if type(stars) is not int:
+            return
+        if stars == 0:
+            state.ratings.pop(mid, None)
+            state.notice = "Rating removed"
+        elif 1 <= stars <= 5:
+            # In a tie, prefer the film the viewer most recently rated.
+            previous = state.ratings.pop(mid, {})
+            rating = dict(previous, movie=movie, genres=movie.get("genre_ids") or [], stars=stars)
+            state.ratings[mid] = rating
+            # Reuse displayed metadata. If the dialog just timed out, don't block
+            # Save rating by immediately retrying the same failing request.
+            shown = state.get("shown_metadata")
+            if shown and shown["id"] == mid and shown["day"] == state.catalog_day:
+                rating.update(shown["features"])
+            elif stars != 3 and "signals" not in rating:
+                state.enrich_rating = mid
+            state.notice = f"{movie['title']} rated {stars}/5"
+            if state.view == "search":
+                state.view = "home"
+                state.page = 1
+
+
+def error_message(error):
+    status = error.response.status_code if error.response is not None else None
+    if status == 429:
+        return "The movie service is busy. Try again in a minute."
+    if status in (401, 403):
+        return "The site owner needs to check the TMDB access token."
+    return "The movie service didn’t respond. Please try again."
+
+
+def features(info):
+    return {"signals": info.get("signals", {}), "related": info["related"][:16]}
+
+
+def enrich_rating(state, today, token):
+    mid = state.pop("enrich_rating", None)
+    if mid is None or mid not in state.ratings:
+        return
+    rating = state.ratings[mid]
+    pending = optional_pool().submit(film_details, mid, rating["movie"]["original_language"],
+                                     today, token)
+    try:
+        rating.update(features(pending.result(timeout=2.5)))
+    except (TimeoutError, requests.RequestException):
+        pending.cancel()
+
+
+def matching_credits(weights, today, token):
+    people = selected_people(weights)
+    if not people:
+        return {}
+    credits = {}
+    pool = optional_pool()
+    futures = {pid: pool.submit(filmography, pid, today, token)
+               for pid in dict.fromkeys(pid for _, pid in people)}
+    done, waiting = wait(futures.values(), timeout=2.0)
+    for future in waiting:
+        future.cancel()
+    for role, pid in people:
+        if futures[pid] in done:
+            try:
+                credits[role, pid] = futures[pid].result()[role]
+            except requests.RequestException:
+                continue
+    return credits
+
+
+def featured_rows(today, token, errors, year=None, order="For you"):
+    groups = {}
+    with ThreadPoolExecutor(max_workers=len(MARKETS)) as pool:
+        pending = {country: pool.submit(discover, country, language, year, order == "Newest first",
+                                        1, today, token)
+                   for country, language in MARKETS}
+        for country, future in pending.items():
+            try:
+                movies, _ = future.result()
+                groups[country] = movies
+            except requests.RequestException as error:
+                errors.append(SHELVES[country] + " · " + error_message(error))
+    return groups
+
+
+def card(movie, ratings, full=False):
+    mid = movie["id"]
+    code = movie["original_language"]
+    return {
+        "id": mid, "title": movie["title"], "language": LANGUAGES.get(code, code.upper()),
+        "year": movie["release_date"][:4],
+        **({"overview": movie.get("overview") or ""} if full else {}),
+        "genres": [GENRES[g] for g in movie.get("genre_ids") or [] if g in GENRES],
+        "poster": movie.get("poster_path"),
+        "backdrop": BACKDROPS.get(mid, movie.get("backdrop_path")),
+        "score": round(movie.get("vote_average") or 0, 1),
+        "stars": ratings.get(mid, {}).get("stars", 0),
+    }
+
+
+def make_catalog(today, token):
+    state = st.session_state
+    enrich_rating(state, today, token)
+    ratings = state.ratings
+    tastes = profile(ratings)
+    personal = state.view == "home" or (
+        state.view == "explore" and state.filters["sort"] == "For you")
+    credits = matching_credits(tastes[0], today, token) if personal else {}
+    reasons = {}
+    rated = [item["movie"] for item in sorted(reversed(list(ratings.values())),
+                                             key=lambda item: -item["stars"])]
+    visible = {}
+    shelves = []
+    errors = []
+    hero = []
+    items = []
+    state.pages = 1
+
+    def ordered(movies, *, expand=False, diversify=False):
+        if not personal:
+            return [m for m in movies if m["id"] not in ratings]
+        entries = rank(movies, ratings, tastes, credits, LABELS,
+                       expand=expand, diversify=diversify)
+        for movie, _, reason in entries:
+            if reason:
+                reasons.setdefault(str(movie["id"]), reason)
+        return [entry[0] for entry in entries]
+
+    def mixed_list(groups, *, expand):
+        base = list(interleave(groups.values(), movie_of=lambda movie: movie))
+        return ordered(base, expand=expand, diversify=True)
+
+    shown = set()
+
+    def add_shelf(title, movies, collection=None):
+        # A title may appear in both the mixed list and multiple country feeds.
+        movies = [m for m in movies if m["id"] not in shown]
+        if movies:
+            shown.update(m["id"] for m in movies)
+            visible.update({m["id"]: m for m in movies})
+            shelves.append({"title": title, "items": [m["id"] for m in movies],
+                            "collection": collection})
+
+    try:
+        if state.view == "home":
+            groups = featured_rows(today, token, errors)
+            mixed = mixed_list(groups, expand=True)
+            available = {m["id"]: m for m in mixed if m.get("backdrop_path")}
+            featured = [] if tastes[0] else [available[mid] for mid in SPOTLIGHT if mid in available]
+            if rated and ratings[rated[0]["id"]]["stars"] >= 4:
+                featured.insert(0, rated[0])
+            for movie in available.values():
+                if len(featured) >= 5:
+                    break
+                if movie not in featured:
+                    featured.append(movie)
+            featured = featured[:5] or mixed[:1]
+            hero = [m["id"] for m in featured]
+            visible.update({m["id"]: m for m in featured})
+            personalized = bool(tastes[0])
+            add_shelf("Picked for you" if personalized else "Popular now", mixed[:18], FEATURED)
+            if len(rated) > 1 or (rated and ratings[rated[0]["id"]]["stars"] < 4):
+                label = "Your top ratings" if ratings[rated[0]["id"]]["stars"] >= 4 else "Your ratings"
+                add_shelf(label, rated[:18], "rated")
+            for country, movies in groups.items():
+                name = next(key for key, code in COLLECTIONS.items() if code == country)
+                add_shelf(SHELVES[country], ordered(movies), name)
+        elif state.view == "rated":
+            items = rated
+        elif state.view == "search":
+            found, state.pages = search_movies(state.query, today, state.page, token)
+            items = list(found.values())
+        else:
+            params = state.filters
+            year = int(params["year"]) if params["year"] else None
+            if params["collection"] == FEATURED:
+                groups = featured_rows(today, token, errors, year, params["sort"])
+                items = mixed_list(groups, expand=year is None)
+                if params["sort"] == "Newest first":
+                    items.sort(key=lambda m: m["release_date"], reverse=True)
+                elif params["sort"] == "Most popular":
+                    items.sort(key=lambda m: m.get("popularity", 0), reverse=True)
+            else:
+                movies, state.pages = discover(COLLECTIONS[params["collection"]], params["language"],
+                                               year, params["sort"] == "Newest first", state.page, today, token)
+                items = ordered(movies)
+    except requests.RequestException as error:
+        errors.append(error_message(error))
+
+    visible.update({m["id"]: m for m in items})
+    if personal and tastes[0]:
+        # Distinguish general discovery from a verified link to a specific favorite.
+        for mid in visible.keys() - ratings.keys():
+            reasons.setdefault(str(mid), ("", "A catalog pick for variety. It has no strong match to your ratings yet."))
+    state.catalog_movies = visible
+    return {
+        "view": state.view, "filters": state.filters,
+        "collections": OPTIONS, "languages": LANGUAGES, "sorts": SORTS,
+        "years": state.years, "query": state.query, "page": state.page, "pages": state.pages,
+        "items": [m["id"] for m in items], "hero": hero, "shelves": shelves,
+        "ratedCount": len(rated), "errors": errors,
+        "reasons": {str(mid): reasons[str(mid)] for mid in visible if str(mid) in reasons},
+        "personalized": personal and bool(tastes[0]),
+    }
+
+
+def make_view(today, token):
+    state = st.session_state
+    # Keep the underlying list stable while hopping between related films.
+    if not state.film_path or state.get("catalog_day") != today:
+        state.catalog = make_catalog(today, token)
+        state.catalog_day = today
+    visible = state.catalog_movies.copy()
+    full = set(state.catalog["hero"])
+    detail = None
+    state.shown_metadata = None
+    if state.film_path:
+        film = state.film_path[-1]
+        mid = film["id"]
+        full.add(mid)
+        visible[mid] = film
+        detail = {"id": mid, "canBack": len(state.film_path) > 1}
+        state.shown_metadata = {"id": mid, "day": today, "features": {}}
+        try:
+            info = film_details(mid, film["original_language"], today, token)
+            state.shown_metadata["features"] = features(info)
+            related = [m for m in info["related"] if m["id"] not in state.ratings][:10]
+            visible.update({m["id"]: m for m in related})
+            detail.update({k: v for k, v in info.items() if k not in ("signals", "related")},
+                          related=[m["id"] for m in related])
+        except requests.RequestException:
+            detail["error"] = "Extra details couldn’t load. You can still rate this movie."
+    state.visible = visible
+    return {
+        **state.catalog, "detail": detail, "revision": state.revision,
+        "movies": {str(mid): card(movie, state.ratings, mid in full)
+                   for mid, movie in visible.items()},
+        "notice": state.get("notice", ""),
+    }
+
+
+@st.fragment
+def render_catalog(cinema, token):
+    # Keep the application shell and embedded font outside interactive reruns.
+    state = st.session_state
+    today = date.today()
+    state.setdefault("view", "home")
+    state.setdefault("revision", 0)
+    state.setdefault("query", "")
+    state.setdefault("filters", filters("India"))
+    state.setdefault("page", 1)
+    state.setdefault("ratings", {})
+    state.setdefault("film_path", [])
+    state.years = [""] + [str(y) for y in range(today.year, FIRST_YEAR - 1, -1)]
+    if "catalog" in state:
+        data = make_view(today, token)
+    else:
+        with st.spinner("Loading movies…"):
+            data = make_view(today, token)
+    cinema(data=data, key="cinema", on_action_change=handle_action)
+
+
+def main():
+    st.set_page_config(page_title="Double Feature 2.0", page_icon="🎬", layout="wide")
+    token = os.environ.get("TMDB_READ_TOKEN", "").strip()
+    path = HERE.parent / "work" / "tmdb-token.txt"
+    if not token and path.is_file():
+        token = path.read_text(encoding="utf-8-sig").strip()
+    if not token:
+        st.info("The site owner needs to configure the TMDB Read Access Token to enable the catalog.")
+        return
+
+    font = base64.b64encode((UI / "dm-sans.woff2").read_bytes()).decode("ascii")
+    shell = (UI / "shell.css").read_text(encoding="utf-8").replace("FONT_DATA", font)
+    st.html(f"<style>{shell}</style>")
+    cinema = st.components.v2.component(
+        "double_feature", html='<div id="df"></div>',
+        css=(UI / "cinema.css").read_text(encoding="utf-8"),
+        js=(UI / "cinema.js").read_text(encoding="utf-8"),
+    )
+    render_catalog(cinema, token)
+
+
+main()

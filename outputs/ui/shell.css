@@ -1,0 +1,11 @@
+@font-face {
+  font-family: "DM Sans";
+  src: url(data:font/woff2;base64,FONT_DATA) format("woff2");
+  font-weight: 100 1000;
+  font-display: swap;
+}
+.stApp, [data-testid="stMain"] { background: #0c0c0e; color: #f8f8f9; }
+[data-testid="stHeader"], [data-testid="stDecoration"], [data-testid="stToolbar"] { display: none; }
+[data-testid="stMainBlockContainer"] { padding: 0; max-width: none; }
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] { gap: 0; }
+[data-testid="stSpinner"] { padding: 24px 5vw; color: #ffca58; }
