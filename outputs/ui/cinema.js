@@ -213,6 +213,7 @@ export default function render({data, parentElement, setTriggerValue}) {
         <p>Rate the movies you’ve seen to get recommendations based on the genres, actors and directors you enjoy.</p>
         <p class="about-note">It’s free to use, with no sign-in required. ${warning ? 'Ratings may only last in this tab.' : 'Your ratings are saved in this browser.'}</p>
       </section>
+      <p class="developer-credit"><span>Developed by <strong>Sahil Mahajan</strong></span></p>
       <div class="attribution">
         <img alt="TMDB" loading="lazy" src="https://upload.wikimedia.org/wikipedia/commons/8/89/Tmdb.new.logo.svg">
         <span>Double Feature 2.1 · This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
