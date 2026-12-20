@@ -1,9 +1,11 @@
 """Movie catalog for the public Double Feature app."""
 
 from datetime import date
+from concurrent.futures import wait
 from itertools import zip_longest
 from math import isfinite
 import re
+from typing import NamedTuple
 
 import requests
 import streamlit as st
@@ -40,6 +42,86 @@ GENRES = {
 LABELS = {"language": LANGUAGES, "genre": GENRES,
           "country": {code: name for name, code in COLLECTIONS.items() if code}}
 LABELS["country"]["US"] = "the US"
+
+
+class Mood(NamedTuple):
+    name: str
+    title: str
+    description: str
+    include: tuple
+    exclude: tuple = ()
+
+
+# A movie must match at least one included genre and none of the exclusions.
+MOODS = {
+    "laugh": Mood("Make me laugh", "Comedy picks", "Comedies without the horror.", (35,), (27,)),
+    "love": Mood("Romance", "Romantic picks", "Love stories and romantic comedies.", (10749,)),
+    "fear": Mood("Scare me", "Horror picks", "Horror films for a night of scares.", (27,)),
+    "action": Mood("Action", "Action picks", "Action and adventure films.", (28, 12)),
+    "brain": Mood("Mind-bending", "Mind-bending picks", "Sci-fi and mysteries that keep you guessing.", (878, 9648)),
+    "cry": Mood("A good cry", "Emotional picks", "Dramas with less emphasis on action.", (18,), (28, 27, 35)),
+    "sun": Mood("Feel-good", "Feel-good picks", "Lighter comedies, music and family films.",
+                (35, 10402, 10751), (27, 80, 53, 10752, 18)),
+    "clue": Mood("Mystery", "Suspense picks", "Mysteries, crime films and thrillers.", (9648, 80, 53)),
+    "family": Mood("Family time", "Family picks", "Family films. Check the age rating before watching with children.",
+                   (10751,), (27, 80, 53, 10752)),
+}
+LENGTHS = {"": "Any length", "90": "Up to 90 min", "120": "Up to 2 hours", "150": "Up to 2h 30m"}
+
+
+def finder_settings(mood="", language="", minutes=""):
+    return {"mood": mood, "language": language, "minutes": minutes}
+
+
+def change_finder(settings, key, value):
+    if key == "reset":
+        return finder_settings()
+    options = {"mood": MOODS, "language": LANGUAGES, "minutes": LENGTHS}
+    if (isinstance(key, str) and key in options and isinstance(value, str)
+            and (value == "" or value in options[key])):
+        return {**settings, key: value}
+    return settings
+
+
+def matches_mood(movie, mood):
+    if not mood:
+        return True
+    tags = set(movie.get("genre_ids") or [])
+    spec = MOODS[mood]
+    return not tags.isdisjoint(spec.include) and tags.isdisjoint(spec.exclude)
+
+
+@st.cache_data(ttl=21600, max_entries=2048, show_spinner=False)
+def movie_minutes(mid, _token):
+    """Check the individual record. Some discovery hits exceed the requested runtime."""
+    data = fetch_json(f"movie/{mid}", {}, _token)
+    if data.get("id") != mid or data.get("adult") or data.get("video"):
+        return None
+    minutes = data.get("runtime")
+    return minutes if type(minutes) is int and minutes > 0 else None
+
+
+def verified_lengths(candidates, maximum, token, pool):
+    """Check a bounded shortlist concurrently and preserve its original rank order."""
+    pending = [(movie, pool.submit(movie_minutes, movie["id"], token)) for movie in candidates[:12]]
+    if not pending:
+        return [], False
+    ready, waiting = wait([job for _, job in pending], timeout=4)
+    for job in waiting:
+        job.cancel()
+    result = []
+    failed = bool(waiting)
+    for movie, job in pending:
+        if job not in ready:
+            continue
+        try:
+            duration = job.result()
+        except requests.RequestException:
+            failed = True
+            continue
+        if duration and duration <= maximum:
+            result.append(dict(movie, verified_minutes=duration))
+    return result, failed
 
 
 def movie_label(movie):
@@ -312,7 +394,7 @@ def search_movies(query, today, page, _token):
 
 
 @st.cache_data(ttl=21600, max_entries=512, show_spinner=False)
-def discover(country, language, year, newest, page, today, _token):
+def discover(country, language, year, newest, page, today, _token, *, mood="", minutes=""):
     start = date(year or FIRST_YEAR, 1, 1)
     end = min(today, date(year or today.year, 12, 31))
     params = {
@@ -326,8 +408,21 @@ def discover(country, language, year, newest, page, today, _token):
         params["with_origin_country"] = country
     if language:
         params["with_original_language"] = language
+    if mood:
+        spec = MOODS[mood]
+        params["with_genres"] = "|".join(map(str, spec.include))
+        if spec.exclude:
+            params["without_genres"] = ",".join(map(str, spec.exclude))
+    if minutes:
+        # Narrow the list before checking each shortlisted title against its own record.
+        params.update({"with_runtime.gte": 1, "with_runtime.lte": int(minutes)})
     movies, pages = fetch_page("discover/movie", params, _token)
     found = list(filtered(movies, today, year, language).values())
+    if mood:
+        found = [m for m in found if matches_mood(m, mood)]
+    if minutes:
+        found = [m for m in found if "runtime" not in m or
+                 (type(m["runtime"]) is int and 0 < m["runtime"] <= int(minutes))]
     if country:
         found = [dict(movie, origin_country=[country]) for movie in found]
     return found, pages

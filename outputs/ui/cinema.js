@@ -28,7 +28,17 @@ export default function render({data, parentElement, setTriggerValue}) {
     home: 'M3 10.5 12 3l9 7.5v10H15V14H9v6.5H3Z',
     explore: 'M21.7 12a9.7 9.7 0 1 1-19.4 0 9.7 9.7 0 1 1 19.4 0Zm-6-3.7-2 5.4-5.4 2 2-5.4Z',
     down: 'm6 9 6 6 6-6', external: 'M14 4h6v6M11 13l9-9M11 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-6',
-    check: 'm4 12 5 5L20 6'
+    check: 'm4 12 5 5L20 6',
+    shuffle: 'M3 6h2.8c5 0 7.4 12 12.4 12H21m-3-3 3 3-3 3M3 18h2.8c1.9 0 3.2-1.7 4.3-3.5m3.8-5C15 7.7 16.3 6 18.2 6H21m-3-3 3 3-3 3',
+    laugh: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM6.5 10q1.5-3 3 0m5 0q1.5-3 3 0M7 13h10a5 5 0 0 1-10 0Z',
+    love: 'M12 21 3.5 12.3C-1.8 6.2 6-1 12 6.6 18-1 25.8 6.2 20.5 12.3Z',
+    fear: 'M4 21V10a8 8 0 0 1 16 0v11l-4-3-4 3-4-3ZM9 9v2m6-2v2m-4 4q1-2 2 0',
+    action: 'M14 2 4 14h7l-1 8 10-12h-7Z',
+    brain: 'M12 12c0-1.6 2.6-1.6 2.6.8 0 3.7-6.4 3.7-6.4-.8 0-6.8 10.4-6.8 10.4 0 0 9.9-14.4 9.9-14.4 0C4.2.3 21.5.3 21.5 12c0 6-4.7 10-10.4 10',
+    cry: 'M12 2C10 6 4.8 10.2 4.8 15a7.2 7.2 0 0 0 14.4 0C19.2 10.2 14 6 12 2ZM8 15q0 3 3 3.5',
+    sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4',
+    clue: 'M17 10A7 7 0 1 1 3 10a7 7 0 0 1 14 0Zm-2 5 6 6M7.8 8q.2-2 2.4-2c2.1 0 3 2.5 1.2 3.5L10 10.6v.6m0 2.4v.1',
+    family: 'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1M17 5a3 3 0 0 1 0 6m2 3q4 1 3 7'
   };
   const icon = (name, fill = false) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"
     fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.85"
@@ -56,9 +66,10 @@ export default function render({data, parentElement, setTriggerValue}) {
   }
 
   const score = movie => movie.score ? `<span class="score">${icon('star', true)}${movie.score.toFixed(1)}</span>` : '';
+  const duration = minutes => minutes ? [Math.floor(minutes/60) ? Math.floor(minutes/60)+'h' : '',
+    minutes%60 ? minutes%60+'m' : ''].filter(Boolean).join(' ') : '';
   function metadata(movie, minutes) {
-    const runtime = minutes ? [Math.floor(minutes/60) ? Math.floor(minutes/60)+'h' : '',
-      minutes%60 ? minutes%60+'m' : ''].filter(Boolean).join(' ') : '';
+    const runtime = duration(minutes || movie.minutes);
     const parts = [movie.year, movie.language, runtime || movie.genres.slice(0, 2).join(' / ')];
     return `<div class="meta">${score(movie)}${parts.filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('')}</div>`;
   }
@@ -70,7 +81,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       ? `<span class="my-score">${icon('star',true)} ${movie.stars}/5</span>`
       : score(movie);
     return `<button class="movie" data-open="${id}"
-      aria-label="${esc(movie.title)}, ${movie.year}, ${esc(movie.language)}${movie.stars ? ', rated ' + movie.stars + ' out of 5' : ''}"
+      aria-label="${esc(movie.title)}, ${movie.year}, ${esc(movie.language)}${movie.minutes ? ', ' + duration(movie.minutes) : ''}${movie.stars ? ', rated ' + movie.stars + ' out of 5' : ''}"
       ${reason ? `aria-description="${esc(reason[1])}"` : ''}>
       <span class="cover">
         <span class="fallback">${esc(movie.title)}</span>
@@ -78,7 +89,7 @@ export default function render({data, parentElement, setTriggerValue}) {
         ${badge}
       </span>
       <span class="movie-title">${esc(movie.title)}</span>
-      <span class="movie-meta">${movie.year} · ${esc(movie.language)}</span>
+      <span class="movie-meta">${movie.year} · ${esc(movie.language)}${movie.minutes ? ' · ' + duration(movie.minutes) : ''}</span>
       ${reason?.[0] ? `<span class="reason" title="${esc(reason[1])}">${icon('spark')}<span>${esc(reason[0])}</span></span>` : ''}
     </button>`;
   }
@@ -118,6 +129,40 @@ export default function render({data, parentElement, setTriggerValue}) {
     </div>` : '';
     return `<section class="hero" aria-label="Spotlight">
       <div class="current" aria-live="polite">${slide(0)}</div>${controls}</section>`;
+  }
+
+  function moodPicker() {
+    const f = data.finder;
+    const options = (key, label, choices) => `<span class="select-wrap">
+      <select data-finder="${key}" aria-label="${label}">${['',...Object.keys(choices).filter(Boolean)].map(value =>
+        `<option value="${esc(value)}" ${f[key] === value ? 'selected' : ''}>${esc(choices[value])}</option>`).join('')}</select>
+      ${icon('down')}</span>`;
+    const format = [f.language && data.languages[f.language], f.minutes && f.lengths[f.minutes]]
+      .filter(Boolean).join(' · ');
+    return `<section class="mood-picker" aria-labelledby="mood-heading">
+      <div class="mood-head">
+        <h2 id="mood-heading">What’s your mood?</h2>
+        <div class="mood-options">
+          ${options('language','Original language',{...data.languages,'':'Any language'})}
+          ${options('minutes','Maximum runtime',f.lengths)}
+        </div>
+        <button class="primary surprise" data-surprise ${f.pool.length ? '' : 'disabled'}>
+          ${icon('shuffle')}Surprise me</button>
+      </div>
+      <div class="mood-grid" role="group" aria-label="Choose a mood">
+        ${Object.entries(f.moods).map(([key,name]) => `<button data-mood="${key}" aria-pressed="${f.mood===key}">
+          ${icon(key)}<span>${esc(name)}</span></button>`).join('')}
+      </div>
+      ${f.active ? `<div class="mood-summary">
+        <div role="status"><h2>${esc(f.title)}</h2>
+          ${f.description ? `<p>${esc(f.description)}</p>` : ''}
+          ${format ? `<p>${esc(format)}</p>` : ''}</div>
+        <button class="reset-mood" data-reset-mood>Reset</button>
+      </div>` : ''}
+      ${f.active && f.pool.length ? `<div class="grid">${f.pool.map(id=>movieCard(id,data.personalized)).join('')}</div>` : ''}
+      ${f.active && !f.pool.length && !data.errors.length
+        ? '<p class="mood-empty" role="status">No unrated matches here. Try a longer runtime, a different language or another mood.</p>' : ''}
+    </section>`;
   }
 
   function shelf(row) {
@@ -201,10 +246,11 @@ export default function render({data, parentElement, setTriggerValue}) {
     <main>
       ${warning ? `<div class="storage-warning" role="alert">${esc(warning)}</div>` : ''}
       ${view === 'home' ? spotlight() : ''}
+      ${view === 'home' ? moodPicker() : ''}
       ${errors}
-      ${view === 'home' && !data.shelves.length && !data.errors.length
+      ${view === 'home' && !data.finder.active && !data.shelves.length && !data.errors.length
         ? '<div class="empty">No featured movies are available right now.<button class="primary" data-view="explore">Explore movies</button></div>' : ''}
-      ${view === 'home' ? `<div class="shelves">${data.shelves.map(shelf).join('')}</div>` : results()}
+      ${view === 'home' ? (data.shelves.length ? `<div class="shelves">${data.shelves.map(shelf).join('')}</div>` : '') : results()}
     </main>
     <footer>
       <section class="about" aria-labelledby="about-title">
@@ -224,6 +270,14 @@ export default function render({data, parentElement, setTriggerValue}) {
     ${data.notice ? `<div class="toast" role="status">${warning ? 'Changes apply to this tab only' : icon('check') + esc(data.notice)}</div>` : ''}
   `;
   if (position !== lastPosition) root.scrollIntoView({block:'start',behavior:'instant'});
+  if (!keepPage && root.pickerFocus) {
+    const picker = root.querySelector('.mood-picker');
+    if (picker) {
+      (data.finder.active ? root : picker).scrollIntoView({block:'start',behavior:'instant'});
+      (picker.querySelector(root.pickerFocus) || picker.querySelector('[data-mood]'))?.focus({preventScroll:true});
+    }
+    delete root.pickerFocus;
+  }
 
   const search = root.querySelector('input');
   const dialog = root.querySelector('dialog');
@@ -235,20 +289,43 @@ export default function render({data, parentElement, setTriggerValue}) {
   const pending = root.querySelector('.pending');
   let pendingTimer;
 
+  function updateFinder(key, value) {
+    // Send all three choices together so quick changes never drop an earlier filter.
+    const {mood,language,minutes} = root.pendingFinder || data.finder;
+    if (key === 'mood' && value === mood) value = '';
+    const settings = key === 'reset' ? {mood:'',language:'',minutes:''}
+      : {mood,language,minutes,[key]:value};
+    send({kind:'finder',key,value,settings});
+  }
+
   function send(action) {
+    if (action.kind === 'finder') {
+      root.pendingFinder = action.settings;
+      root.querySelectorAll('[data-mood]').forEach(b =>
+        b.setAttribute('aria-pressed',String(b.dataset.mood === action.settings.mood)));
+      root.querySelectorAll('[data-finder]').forEach(s => s.value = action.settings[s.dataset.finder]);
+    } else {
+      delete root.pendingFinder;
+      delete root.pickAfterFilter;
+    }
     if (root.hasAttribute('aria-busy')) {
       // A viewer can dismiss a loading film and immediately start another action.
-      if (root.dataset.loadingFilm || ['search','navigate','filter'].includes(action.kind)) {
+      if (root.dataset.loadingFilm || ['search','navigate','filter','finder'].includes(action.kind)) {
         root.nextAction = action;
       }
       return;
     }
-    if (['details','back','retryDetails'].includes(action.kind)) root.dataset.loadingFilm = '1';
+    if (['details','back','retryDetails','surprise'].includes(action.kind)) root.dataset.loadingFilm = '1';
+    if (action.kind === 'finder') {
+      root.pickerFocus = action.key === 'mood' && action.value ? `[data-mood="${action.value}"]`
+        : action.key === 'reset' || action.key === 'mood' ? '[data-mood]' : `[data-finder="${action.key}"]`;
+    }
     root.setAttribute('aria-busy','true');
     pendingTimer = setTimeout(() => {
       if (dialog.open || !root.hasAttribute('aria-busy')) return;
       pending.textContent = action.kind === 'rate' ? 'Updating your picks…'
-        : action.kind === 'search' ? 'Searching movies…' : 'Loading movies…';
+        : action.kind === 'search' ? 'Searching movies…'
+        : action.kind === 'finder' ? 'Finding matches…' : 'Loading movies…';
       pending.hidden = false;
     }, 450);
     setTriggerValue('action',action);
@@ -274,7 +351,8 @@ export default function render({data, parentElement, setTriggerValue}) {
     send({kind:'search', query:search.value});
   };
   root.onchange = e => {
-    if (e.target.matches('select')) send({kind:'filter', key:e.target.dataset.key, value:e.target.value});
+    if (e.target.dataset.finder) updateFinder(e.target.dataset.finder,e.target.value);
+    else if (e.target.matches('select')) send({kind:'filter', key:e.target.dataset.key, value:e.target.value});
   };
   function ratingPanel(movie) {
     return `<div class="rate-panel"><div class="rating-label">Your rating <output></output></div>
@@ -353,6 +431,16 @@ export default function render({data, parentElement, setTriggerValue}) {
     send(action);
   }
 
+  function requestSurprise() {
+    dialog.className = 'details';
+    dialog.innerHTML = `<div class="film-tools">${closeButton}</div>
+      <div class="surprise-loading" role="status">${icon('shuffle')}<h2 id="film-title">Picking a movie…</h2></div>`;
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+    dialog.querySelector('[data-close]').focus({preventScroll:true});
+    send({kind:'surprise'});
+  }
+
   function trailerLinks(videos) {
     if (!videos?.length) return '';
     const [video, ...more] = videos;
@@ -392,6 +480,11 @@ export default function render({data, parentElement, setTriggerValue}) {
         ${trailerLinks(info.trailers)}
       </div>
       <div class="film-body">
+        ${info.surprise ? `<div class="surprise-bar">
+          <span>${icon('spark')}Your surprise</span>
+          ${info.another ? `<button class="secondary" data-surprise>${icon('shuffle')}Pick another</button>`
+            : '<span>Only match</span>'}
+        </div>` : ''}
         ${directors}
         ${reason ? `<div class="why">${icon('spark')}<div><strong>Why this pick?</strong>
           ${esc(reason[1])}</div></div>` : ''}
@@ -456,9 +549,11 @@ export default function render({data, parentElement, setTriggerValue}) {
       search.focus();
       search.select();
     } else if (d.view) {
-      if (view === d.view && view === 'home') root.scrollIntoView({block:'start'});
+      if (view === d.view && view === 'home' && !data.finder.active) root.scrollIntoView({block:'start'});
       else send({kind:'navigate',view:d.view});
-    } else if (d.collection) send({kind:'navigate',view:'explore',collection:d.collection});
+    } else if (d.mood) updateFinder('mood',d.mood);
+    else if ('resetMood' in d) updateFinder('reset');
+    else if (d.collection) send({kind:'navigate',view:'explore',collection:d.collection});
     else if (d.page) send({kind:'page',step:Number(d.page)});
     else if ('retry' in d) send({kind:'retry'});
     else if (d.change) changeSpotlight(slideIndex + Number(d.change));
@@ -467,7 +562,9 @@ export default function render({data, parentElement, setTriggerValue}) {
       const rail = b.closest('.shelf, .film-row').querySelector('.rail');
       rail.scrollBy({left:Number(d.scroll)*rail.clientWidth,behavior:'smooth'});
     } else if ('close' in d) dialog.close();
+    else if ('surprise' in d && root.pendingFinder) root.pickAfterFilter = true;
     else if (root.hasAttribute('aria-busy') && !root.dataset.loadingFilm) return;
+    else if ('surprise' in d) requestSurprise();
     else if ('clear' in d) confirmClear();
     else if ('confirmClear' in d) {
       library.clear();
@@ -488,10 +585,14 @@ export default function render({data, parentElement, setTriggerValue}) {
       send({kind:'rate',id,stars});
     }
   };
+  delete root.pendingFinder;
   if (root.nextAction) {
     const next = root.nextAction;
     delete root.nextAction;
     send(next);
+  } else if (root.pickAfterFilter) {
+    delete root.pickAfterFilter;
+    if (view === 'home' && data.finder.pool.length) requestSurprise();
   } else if (data.detail && (!keepPage || (dialog.open && dialog.classList.contains('details')))) {
     showDetails(data.detail);
   }

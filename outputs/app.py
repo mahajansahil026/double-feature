@@ -9,10 +9,11 @@ from pathlib import Path
 import requests
 import streamlit as st
 
-from personalization import profile, rank, selected_people
+from personalization import profile, rank, selected_people, surprise_pick
 from recent_movies import (
     COLLECTIONS, FEATURED, FIRST_YEAR, GENRES, LABELS, LANGUAGES, MARKETS, discover,
     film_details, filmography, interleave, restored_ratings, search_movies,
+    MOODS, LENGTHS, finder_settings, change_finder, verified_lengths,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -45,11 +46,24 @@ def handle_action():
     kind = action.get("kind")
     state.revision += 1
     state.notice = ""
+    if kind == "surprise" and state.view == "home":
+        pool = state.catalog["finder"]["pool"]
+        mid = surprise_pick(pool, state.ratings, state.surprises)
+        if mid is not None and mid in state.catalog_movies:
+            state.surprises = [i for i in state.surprises if i != mid][-59:] + [mid]
+            state.surprise_id = mid
+            state.film_path = [state.catalog_movies[mid]]
+        else:
+            state.film_path = []
+            state.surprise_id = None
+        return
     if kind == "details":
         mid = action.get("id")
         if type(mid) is not int or mid not in state.visible:
             return
         previous = state.film_path if action.get("fromDetail") else []
+        if not previous:
+            state.surprise_id = None
         state.film_path = [*previous[-9:], state.visible[mid]]
         return
     if kind == "back" and len(state.film_path) > 1:
@@ -58,6 +72,16 @@ def handle_action():
     if kind == "retryDetails" and state.film_path:
         return
     state.film_path = []
+    state.surprise_id = None
+    if kind == "finder" and state.view == "home":
+        # A phone can send several changes before the first catalog request returns.
+        settings = action.get("settings")
+        if isinstance(settings, dict):
+            for key in ("mood", "language", "minutes"):
+                state.finder = change_finder(state.finder, key, settings.get(key))
+        else:
+            state.finder = change_finder(state.finder, action.get("key"), action.get("value"))
+        return
     if kind == "restore":
         rows = action.get("ratings")
         restored = restored_ratings(rows, date.today(), state.ratings)
@@ -68,11 +92,14 @@ def handle_action():
         return
     if kind == "clear" and state.view == "rated":
         state.ratings.clear()
+        state.surprises = []
         state.restore_warning = False
         state.notice = "All ratings cleared"
         return
     if kind == "navigate" and action.get("view") in ("home", "explore", "rated"):
         state.view = action["view"]
+        if state.view == "home":
+            state.finder = finder_settings()
         if action.get("collection") in OPTIONS:
             state.filters = filters(action["collection"])
         state.page = 1
@@ -80,6 +107,8 @@ def handle_action():
         query = str(action.get("query", ""))[:150].strip()
         state.query = query
         state.view = "search" if query else "home"
+        if not query:
+            state.finder = finder_settings()
         state.page = 1
     elif kind == "filter" and state.view == "explore":
         key, value = action.get("key"), action.get("value")
@@ -122,6 +151,7 @@ def handle_action():
             state.notice = f"{movie['title']} rated {stars}/5"
             if state.view == "search":
                 state.view = "home"
+                state.finder = finder_settings()
                 state.page = 1
 
 
@@ -194,18 +224,24 @@ def matching_credits(weights, today, token):
     return credits
 
 
-def featured_rows(today, token, errors, year=None, order="For you"):
+def featured_rows(today, token, errors, year=None, order="For you", finder=None):
     groups = {}
-    with ThreadPoolExecutor(max_workers=len(MARKETS)) as pool:
+    markets = MARKETS
+    extra = {}
+    if finder:
+        if finder["language"]:
+            markets = (("", finder["language"]),)
+        extra = {"mood": finder["mood"], "minutes": finder["minutes"]}
+    with ThreadPoolExecutor(max_workers=len(markets)) as pool:
         pending = {country: pool.submit(discover, country, language, year, order == "Newest first",
-                                        1, today, token)
-                   for country, language in MARKETS}
+                                        1, today, token, **extra)
+                   for country, language in markets}
         for country, future in pending.items():
             try:
                 movies, _ = future.result()
                 groups[country] = movies
             except requests.RequestException as error:
-                errors.append(SHELVES[country] + " · " + error_message(error))
+                errors.append(SHELVES.get(country, "Movie picks") + " · " + error_message(error))
     return groups
 
 
@@ -216,6 +252,7 @@ def card(movie, ratings, full=False):
         "id": mid, "title": movie["title"], "language": LANGUAGES.get(code, code.upper()),
         "year": movie["release_date"][:4],
         "date": movie["release_date"], "lang": code,
+        "minutes": movie.get("verified_minutes"),
         "genreIds": movie.get("genre_ids") or [], "countries": movie.get("origin_country") or [],
         **({"overview": movie.get("overview") or ""} if full else {}),
         "genres": [GENRES[g] for g in movie.get("genre_ids") or [] if g in GENRES],
@@ -244,6 +281,7 @@ def make_catalog(today, token):
     errors = []
     hero = []
     items = []
+    finder = None
     state.pages = 1
 
     def ordered(movies, *, expand=False, diversify=False):
@@ -273,28 +311,48 @@ def make_catalog(today, token):
 
     try:
         if state.view == "home":
-            groups = featured_rows(today, token, errors)
-            mixed = mixed_list(groups, expand=True)
-            available = {m["id"]: m for m in mixed if m.get("backdrop_path")}
-            featured = [] if tastes[0] else [available[mid] for mid in SPOTLIGHT if mid in available]
-            if rated and ratings[rated[0]["id"]]["stars"] >= 4:
-                featured.insert(0, rated[0])
-            for movie in available.values():
-                if len(featured) >= 5:
-                    break
-                if movie not in featured:
-                    featured.append(movie)
-            featured = featured[:5] or mixed[:1]
-            hero = [m["id"] for m in featured]
-            visible.update({m["id"]: m for m in featured})
             personalized = bool(tastes[0])
-            add_shelf("Picked for you" if personalized else "Popular now", mixed[:18], FEATURED)
-            if len(rated) > 1 or (rated and ratings[rated[0]["id"]]["stars"] < 4):
-                label = "Your top ratings" if ratings[rated[0]["id"]]["stars"] >= 4 else "Your ratings"
-                add_shelf(label, rated[:18], "rated")
-            for country, movies in groups.items():
-                name = next(key for key, code in COLLECTIONS.items() if code == country)
-                add_shelf(SHELVES[country], ordered(movies), name)
+            active = any(state.finder.values())
+            spec = MOODS.get(state.finder["mood"])
+            if active:
+                # Never expand this pool with unrelated actors' films or similar titles.
+                matches = featured_rows(today, token, errors, finder=state.finder)
+                picks = mixed_list(matches, expand=False)[:18]
+                if state.finder["minutes"]:
+                    picks, incomplete = verified_lengths(
+                        picks, int(state.finder["minutes"]), token, optional_pool())
+                    if incomplete and not picks:
+                        errors.append("Couldn’t verify running times. Try again or choose Any length.")
+                visible.update({m["id"]: m for m in picks})
+            else:
+                groups = featured_rows(today, token, errors)
+                mixed = mixed_list(groups, expand=True)
+                available = {m["id"]: m for m in mixed if m.get("backdrop_path")}
+                featured = [] if personalized else [available[mid] for mid in SPOTLIGHT if mid in available]
+                if rated and ratings[rated[0]["id"]]["stars"] >= 4:
+                    featured.insert(0, rated[0])
+                for movie in available.values():
+                    if len(featured) >= 5:
+                        break
+                    if movie not in featured:
+                        featured.append(movie)
+                featured = featured[:5] or mixed[:1]
+                hero = [m["id"] for m in featured]
+                visible.update({m["id"]: m for m in featured})
+                picks = mixed[:18]
+                add_shelf("Picked for you" if personalized else "Popular now", picks, FEATURED)
+                if len(rated) > 1 or (rated and ratings[rated[0]["id"]]["stars"] < 4):
+                    label = "Your top ratings" if ratings[rated[0]["id"]]["stars"] >= 4 else "Your ratings"
+                    add_shelf(label, rated[:18], "rated")
+                for country, movies in groups.items():
+                    name = next(key for key, code in COLLECTIONS.items() if code == country)
+                    add_shelf(SHELVES[country], ordered(movies), name)
+            finder = {
+                **state.finder, "active": active, "pool": [m["id"] for m in picks],
+                "moods": {key: value.name for key, value in MOODS.items()}, "lengths": LENGTHS,
+                "title": spec.title if spec else "Your matches",
+                "description": spec.description if spec else "",
+            }
         elif state.view == "rated":
             items = rated
         elif state.view == "search":
@@ -328,6 +386,7 @@ def make_catalog(today, token):
         "collections": OPTIONS, "languages": LANGUAGES, "sorts": SORTS,
         "years": state.years, "query": state.query, "page": state.page, "pages": state.pages,
         "items": [m["id"] for m in items], "hero": hero, "shelves": shelves,
+        "finder": finder,
         "ratedCount": len(rated), "errors": errors,
         "ratingOrder": ",".join(f"{mid}:{item['stars']}" for mid, item in ratings.items()),
         "restoreWarning": state.get("restore_warning", False),
@@ -351,7 +410,9 @@ def make_view(today, token):
         mid = film["id"]
         full.add(mid)
         visible[mid] = film
-        detail = {"id": mid, "canBack": len(state.film_path) > 1}
+        surprise = state.surprise_id == mid and len(state.film_path) == 1
+        detail = {"id": mid, "canBack": len(state.film_path) > 1, "surprise": surprise,
+                  "another": surprise and len(state.catalog["finder"]["pool"]) > 1}
         state.shown_metadata = {"id": mid, "day": today, "features": {}}
         try:
             info = film_details(mid, film["original_language"], today, token)
@@ -383,6 +444,9 @@ def render_catalog(cinema, token):
     state.setdefault("page", 1)
     state.setdefault("ratings", {})
     state.setdefault("film_path", [])
+    state.setdefault("finder", finder_settings())
+    state.setdefault("surprise_id", None)
+    state.setdefault("surprises", [])
     state.years = [""] + [str(y) for y in range(today.year, FIRST_YEAR - 1, -1)]
     if "catalog" in state:
         data = make_view(today, token)

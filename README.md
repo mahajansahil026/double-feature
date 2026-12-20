@@ -14,6 +14,16 @@ Swipe across **Similar movies** or use the row arrows. Open a suggestion to rate
 
 Explore includes Indian films, Japanese-language films from Japan and English-language films from the US. Choose Featured for a mix or select a country to browse by year, original language and page. New releases and popularity refresh from TMDB, with a six-hour cache that resets when the date changes.
 
+## Pick a mood or get a surprise
+
+On **Home**, look below the spotlight for **What’s your mood?**. Choose one of nine moods, an original language, a maximum running time or any combination. Tap the same mood again to clear it. **Reset** restores the full homepage. These choices and recent surprises last for the current session. Your saved ratings stay separate.
+
+**Surprise me** opens an unrated film from the current recommendations. You can try it without choosing a mood or rating anything first. **Pick another** cycles through the available matches before repeating a title. You can rate the result in the same window. If no films match, change a filter or tap **Reset**.
+
+Moods use [TMDB genre tags](https://developer.themoviedb.org/reference/discover-movie) as a guide. For example, **Make me laugh** includes comedies and excludes horror. Check age ratings separately for family viewing. **Any language** mixes the three featured markets. A specific language searches across countries. The filtered list uses your existing preferences to rank matches and excludes movies you already rated. Similar movies in the details window are a separate way to explore.
+
+The picker shows up to 18 candidates. With a time limit of 90, 120 or 150 minutes, it checks individual running times for up to 12 top candidates. Movies that exceed the limit or lack a verified runtime are skipped. Surprise picks give higher-ranked films more weight. The app uses the existing free catalog integration and requires no new account, database or paid service.
+
 ## Saved ratings
 
 Choose your stars and tap **Save rating**. Reopen the same link in the same browser profile on the same device to see your ratings and personalized picks. If you use WhatsApp, open the link in your usual browser each time. Private browsing, clearing site data or browser cleanup can erase your history. Anyone using the same browser profile can see or change it.

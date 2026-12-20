@@ -2,11 +2,25 @@
 
 from collections import Counter, defaultdict
 from math import sqrt
+import random
 
 # Signed weights, not probabilities. A three-star rating only hides the movie.
 WEIGHTS = {1: -0.85, 2: -0.45, 3: 0.0, 4: 0.65, 5: 1.0}
 STRENGTH = {"director": 1.9, "actor": 1.55, "related": 1.35,
             "genre": 1.4, "language": 0.95, "country": 0.65}
+
+
+def surprise_pick(pool, ratings, history, rng=random):
+    """Draw from ranked, unrated IDs. Reuse the oldest pick only after a full cycle."""
+    ids = list(dict.fromkeys(mid for mid in pool if mid not in ratings))
+    if not ids:
+        return None
+    fresh = [mid for mid in ids if mid not in history]
+    if not fresh:
+        return next(mid for mid in history if mid in ids)
+    # Keep lower-ranked options in play while giving the best match twice the weight.
+    weights = [2 - i / max(1, len(fresh) - 1) for i in range(len(fresh))]
+    return rng.choices(fresh, weights=weights, k=1)[0]
 
 
 def origins(movie):
