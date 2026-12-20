@@ -12,6 +12,7 @@ import streamlit as st
 import discovery
 import movie_finder
 import movie_night
+import taste_match
 from personalization import profile, rank, selected_people, surprise_pick
 from recent_movies import (
     COLLECTIONS, FEATURED, FIRST_YEAR, GENRES, LABELS, LANGUAGES, MARKETS, discover,
@@ -126,7 +127,15 @@ def handle_action():
         state.restore_warning = False
         state.notice = "All ratings cleared"
         return
-    if kind == "navigate" and action.get("view") in ("home", "explore", "rated", "watchlist", "watched", "taste"):
+    if kind == "match" and state.view == "match":
+        code = action.get("code")
+        state.pair_code = code if len(taste_match.decode(code)) == 2 else None
+        state.pop("pair_picks", None)
+        return
+    if kind == "navigate" and action.get("view") in ("home", "explore", "rated", "watchlist", "watched", "taste", "match"):
+        if action["view"] == "match":
+            state.pair_code = ""
+            state.pop("pair_picks", None)
         state.view = action["view"]
         state.ask_text = ""
         if state.view == "home":
@@ -334,6 +343,7 @@ def make_catalog(today, token):
     hero = []
     items = []
     taste_watched = []
+    pair = None
     finder = None
     ask = {"filters": [], "mode": "", "warning": ""}
     languages = LANGUAGES
@@ -430,6 +440,18 @@ def make_catalog(today, token):
                 "title": spec.title if spec else "Your matches",
                 "description": spec.description if spec else "",
             }
+        elif state.view == "match":
+            people = taste_match.decode(state.pair_code)
+            pair = {"genres": GENRES, "people": people, "code": state.pair_code if people else "",
+                    "invalid": state.pair_code != "" and not people}
+            if len(people) == 2:
+                pair.update(taste_match.compare(people))
+                # Preserve the shared order when this viewer edits a rating or bookmark.
+                if state.get("pair_day") != today or "pair_picks" not in state:
+                    state.pair_picks = taste_match.recommend(people, today, token, discovery_pool())
+                    state.pair_day = today
+                items, pair["partial"] = state.pair_picks
+                reasons = {str(movie["id"]): taste_match.reason(movie, people) for movie in items}
         elif state.view in ("rated", "taste"):
             items = rated
             if state.view == "taste":
@@ -491,7 +513,7 @@ def make_catalog(today, token):
         "ask": {**ask, "query": state.ask_text, "examples": movie_finder.EXAMPLES},
         "years": state.years, "query": state.query, "page": state.page, "pages": state.pages,
         "items": [m["id"] for m in items], "hero": hero, "shelves": shelves,
-        "finder": finder, "tasteWatched": taste_watched,
+        "finder": finder, "tasteWatched": taste_watched, "pair": pair,
         "ratedCount": len(rated), "errors": errors,
         "watchCount": len(watchlist), "watchedCount": len(watched),
         "listOrder": ",".join(f"{mid}:{item['list']}:{item['added']}" for mid, item in state.lists.items()),
@@ -558,7 +580,12 @@ def render_catalog(cinema, token):
     # Keep the application shell and embedded font outside interactive reruns.
     state = st.session_state
     today = date.today()
-    state.setdefault("view", "home")
+    if "view" not in state:
+        links = st.query_params.get_all("match")
+        state.view = "match" if links else "home"
+        state.pair_code = ""
+        if links:
+            state.pair_code = links[0] if len(links) == 1 and taste_match.decode(links[0]) else None
     state.setdefault("revision", 0)
     state.setdefault("query", "")
     state.setdefault("ask_text", "")
@@ -595,9 +622,9 @@ def main():
     cinema = st.components.v2.component(
         "double_feature", html='<div id="df"></div>',
         css="\n".join((UI / name).read_text(encoding="utf-8")
-                      for name in ("cinema.css", "night.css", "watch.css", "taste.css")),
+                      for name in ("cinema.css", "night.css", "watch.css", "taste.css", "match.css")),
         js="\n".join((UI / name).read_text(encoding="utf-8")
-                     for name in ("ratings.js", "watch.js", "night.js", "taste.js", "cinema.js")),
+                     for name in ("ratings.js", "watch.js", "night.js", "taste.js", "match.js", "cinema.js")),
     )
     render_catalog(cinema, token)
 

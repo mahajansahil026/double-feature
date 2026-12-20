@@ -186,6 +186,8 @@ function tasteDashboard({data,movies,movieCard,artwork,icon,esc,root,warning,lis
   function html() {
     return `<section class="taste">
       ${hero()}${metrics()}
+      <div class="mt-from-taste"><span>${icon('love')}Movie Taste Match</span>
+        <button class="secondary" data-view="match">Invite a friend ${icon('right')}</button></div>
       ${filled?`<div class="taste-body">${body()}</div>`:`<div class="ts-guide">
         <div>${icon('love')}<h2>Rate your favorites</h2><p>Open a film, choose your stars and save. Ratings of 4 and 5 stars count as favorites.</p></div>
         <div>${icon('watched')}<h2>Keep a watched history</h2><p>Tap Mark watched on a film. Saving it to your watchlist alone won’t count it as watched.</p></div>

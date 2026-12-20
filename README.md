@@ -14,6 +14,18 @@ Swipe across **Similar movies** or use the row arrows. Open a suggestion to rate
 
 Explore includes Indian films, Japanese-language films from Japan and English-language films from the US. Choose Featured for a mix or select a country to browse by year, original language and page. New releases and popularity refresh from TMDB, with a six-hour cache that resets when the date changes.
 
+## Movie Taste Match
+
+On **Home** or **My taste**, choose **Invite a friend**. Pick one to five genres and optionally up to three original languages. **Use my favorites** suggests the most frequent choices from four- and five-star ratings in this browser. Edit the choices before selecting **Create invite**. Review the link, then copy it, open a WhatsApp draft, or choose **Play on one phone**.
+
+Your friend opens the invitation, picks their preferences and selects **Compare tastes**. **Surprise us** opens a random pick, avoiding the previous one when possible. Your friend can send the result back with **Share result**. There is no automatic reply or live room.
+
+The versioned `?match=` link contains one set of genre IDs and language codes for an invitation, or both sets for a result. Anyone with the URL can see or forward those choices. The URL can appear in history and hosting logs. It contains no account identifier, rated titles, stars, watched history or watchlist. WhatsApp result drafts also include the score and up to three recommended titles. The app adds no new persistent profile, database, paid service or sign-in.
+
+For each category, the overlap percentage equals 200 times the number of shared choices divided by both players’ combined number of selections. Genres contribute 75% and languages 25% when both players select languages. Otherwise only genres count. The score describes the choices, with no claim about predicted enjoyment.
+
+Both players have equal weight in the ranking. Up to eight cached catalog searches look for matching genres and crossovers across the selected languages, defaulting to India, Japan and the US when neither player selects a language. The app shows up to six films with match explanations, giving priority to films that suit both players. The score stays the same when the result is reopened. Picks can change with the live catalog. Personal ratings and viewed films do not change the shared ranking, so it can include familiar titles.
+
 ## My taste
 
 Open **My taste** in the navigation bar or from **My ratings** or **My lists**. The dashboard shows how many movies you rated, your average score out of five, how many you rated four or five stars and how many you marked as watched. Saving a film to your watchlist or rating it alone does not mark it as watched.
@@ -120,6 +132,6 @@ The app requests posters and cast portraits as they approach the screen. Movie s
 
 When a lookup fails, your rating still counts and the remaining signals guide recommendations. If a single collection fails, you can keep browsing the others and use **Try again**. A missing poster leaves the film title visible. **Search again** lets you edit an unsuccessful search. **Reset filters** returns an empty Explore selection to the defaults for its collection.
 
-Run the offline catalog, restoration, movie details, personalization, group ranking, availability, dashboard and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the browser tests with `node --test tests/ratings.test.cjs tests/night.test.cjs tests/watch.test.cjs tests/taste.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
+Run the offline catalog, restoration, movie details, personalization, group ranking, availability, dashboard, Movie Taste Match and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the browser tests with `node --test tests/ratings.test.cjs tests/night.test.cjs tests/watch.test.cjs tests/taste.test.cjs tests/match.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
 
 The GitHub repository also preserves the separate MovieLens research scripts and results. For that work, install `requirements-research.txt` in a separate environment. The website uses only `requirements.txt`. MovieLens data credit goes to F. Maxwell Harper and Joseph A. Konstan (2015), [The MovieLens Datasets](https://doi.org/10.1145/2827872).

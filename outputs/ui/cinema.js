@@ -53,6 +53,8 @@ export default function render({data, parentElement, setTriggerValue}) {
     watched: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM7.5 12l3 3 6-6',
     trend: 'M2 18 9 11l4 4 9-10m-7 0h7v7',
     taste: 'M4 19v-5m5 5V5m5 14v-9m5 9V3',
+    share: 'M8 11l8-5m-8 7 8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0m14-7a3 3 0 1 1-6 0 3 3 0 1 1 6 0m0 14a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+    copy: 'M9 9h12v12H9zM15 5V3H3v12h2',
     gem: 'M2 9l5-6h10l5 6-10 12L2 9Zm0 0h20M8 9l4-6 4 6-4 12L8 9Z',
     release: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18m-11 3 5 2.5-5 2.5Z',
     shuffle: 'M3 6h2.8c5 0 7.4 12 12.4 12H21m-3-3 3 3-3 3M3 18h2.8c1.9 0 3.2-1.7 4.3-3.5m3.8-5C15 7.7 16.3 6 18.2 6H21m-3-3 3 3-3 3',
@@ -346,11 +348,13 @@ export default function render({data, parentElement, setTriggerValue}) {
   const errors = data.errors.length ? `<div class="error" role="alert">
     ${data.errors.map(esc).join('<br>')}<button class="secondary" data-retry>Try again</button></div>` : '';
   const lastPosition = root.dataset.position;
-  const position = [view, data.page, data.query, data.ask?.query, ...Object.values(filters)].join('|');
+  const position = [view, data.pair?.code, data.page, data.query, data.ask?.query, ...Object.values(filters)].join('|');
   // Only replace the open dialog on a detail response. Keep the user's place,
   // carousel position and focus target intact, even if they closed it mid-load.
   const keepPage = data.detail && position === lastPosition && root.querySelector('.pending');
   if (view !== 'taste') delete root.tasteSelection;
+  if (view !== 'match') delete root.pairUI;
+  const pairing = view === 'match' ? movieMatch({root,data,rows:saved.rows,languages,movies,movieCard,icon,esc,send}) : null;
   const dashboard = view === 'taste' ? tasteDashboard({data, movies, movieCard, artwork, icon, esc, root, warning, listWarning}) : null;
   root.dataset.position = position;
   if (!keepPage) root.innerHTML = `
@@ -367,7 +371,7 @@ export default function render({data, parentElement, setTriggerValue}) {
     <main>
       ${warning || listWarning ? `<div class="storage-warning" role="alert">${esc([...new Set([warning,listWarning].filter(Boolean))].join(' '))}</div>` : ''}
       ${view === 'home' ? spotlight() : ''}
-      ${view === 'home' && !data.finder.active ? nightBanner({hero, movies, artwork, icon}) : ''}
+      ${view === 'home' && !data.finder.active ? `<div class="mt-together">${matchBanner(icon)}${nightBanner({hero, movies, artwork, icon})}</div>` : ''}
       ${data.ask && (view === 'ask' || (view === 'home' && !data.finder.active)) ? movieFinder() : ''}
       ${view === 'home' ? moodPicker() : ''}
       ${view === 'home' && !data.finder.active ? shortcuts() : ''}
@@ -375,7 +379,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       ${view === 'home' && !data.finder.active && !data.shelves.length && !data.errors.length
         ? '<div class="empty">No featured movies are available right now.<button class="primary" data-view="explore">Explore movies</button></div>' : ''}
       ${view === 'home' ? (data.shelves.length ? `<div class="shelves">${data.shelves.map(shelf).join('')}</div>` : '')
-        : view === 'ask' ? askResults() : dashboard ? dashboard.html() : results()}
+        : view === 'ask' ? askResults() : dashboard ? dashboard.html() : pairing ? pairing.html() : results()}
     </main>
     <section class="night-stage" aria-label="Group Movie Night" hidden></section>
     <footer>
@@ -384,6 +388,7 @@ export default function render({data, parentElement, setTriggerValue}) {
         <p>Double Feature helps you find your next movie. Explore films released since 2000 from India, Japan, Hollywood and beyond.</p>
         <p>Describe a story in AI Movie Finder or browse trending films, hidden gems and new releases. Rate movies to get picks based on the genres, actors and directors you enjoy.</p>
         <p>Playing with friends? Start Group Movie Night on Home and pass one phone around to choose a film together.</p>
+        <p>Use Movie Taste Match to compare genres and languages with a friend. Send an invite, then share the result back. Anyone with a link can see the choices in it.</p>
         <p>Open a movie to see Where to Watch in India. Listings come from JustWatch via TMDB. Some services require a subscription, rental or purchase.</p>
         <p>My taste shows your favorite genres, original languages and release decades using the ratings and watched history in this browser.</p>
         <p class="about-note">It’s free to use, with no sign-in required. ${warning || listWarning ? 'Changes may only last in this tab.' : 'Your ratings, watchlist and watched history are saved in this browser.'}</p>
@@ -489,6 +494,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       pending.textContent = action.kind === 'rate' ? 'Updating your picks…'
         : action.kind === 'search' ? 'Searching movies…'
         : action.kind === 'ask' ? 'Finding movies for you…'
+        : action.kind === 'match' ? 'Finding movies for both of you…'
         : action.kind === 'finder' ? 'Finding matches…' : 'Loading movies…';
       pending.hidden = false;
     }, 450);
@@ -712,6 +718,7 @@ export default function render({data, parentElement, setTriggerValue}) {
     if (!b || b.disabled) return;
     const d = b.dataset;
     if ('startNight' in d && !root.hasAttribute('aria-busy')) night();
+    else if (pairing && d.pair && !root.hasAttribute('aria-busy')) pairing.change(b);
     else if (dashboard && d.taste && !root.hasAttribute('aria-busy')) {
       root.querySelectorAll('.taste-body img[data-src]').forEach(img => images?.unobserve(img));
       dashboard.change(b);
