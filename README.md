@@ -14,6 +14,14 @@ Swipe across **Similar movies** or use the row arrows. Open a suggestion to rate
 
 Explore includes Indian films, Japanese-language films from Japan and English-language films from the US. Choose Featured for a mix or select a country to browse by year, original language and page. New releases and popularity refresh from TMDB, with a six-hour cache that resets when the date changes.
 
+## My taste
+
+Open **My taste** in the navigation bar or from **My ratings** or **My lists**. The dashboard shows how many movies you rated, your average score out of five, how many you rated four or five stars and how many you marked as watched. Saving a film to your watchlist or rating it alone does not mark it as watched.
+
+Switch the charts between **Favorites**, **All rated** and **Watched**. Each film counts once per genre, so the genre counts can add up to more than the number of films. Each title has one original language and one release decade. Select a chart item to see its films, filter by stars or open a poster to change a rating. Unrated watched films are excluded from the average.
+
+**More like** opens AI Movie Finder using a top favorite's title, year and original language when supported. The dashboard reuses the ratings and history saved in this browser profile. Anyone sharing this profile can see them. The dashboard adds no account, tracking service or separate stored copy. Clearing site data removes the saved library.
+
 ## Where to Watch in India
 
 Open a movie's details and look below Watchlist and Mark watched. In Group Movie Night, expand **Where to Watch** under any shortlisted film. The winner shows its options automatically. The market is India for every movie, regardless of original language or country of production.
@@ -112,6 +120,6 @@ The app requests posters and cast portraits as they approach the screen. Movie s
 
 When a lookup fails, your rating still counts and the remaining signals guide recommendations. If a single collection fails, you can keep browsing the others and use **Try again**. A missing poster leaves the film title visible. **Search again** lets you edit an unsuccessful search. **Reset filters** returns an empty Explore selection to the defaults for its collection.
 
-Run the offline catalog, restoration, movie details, personalization, group ranking, availability and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the browser tests with `node --test tests/ratings.test.cjs tests/night.test.cjs tests/watch.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
+Run the offline catalog, restoration, movie details, personalization, group ranking, availability, dashboard and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the browser tests with `node --test tests/ratings.test.cjs tests/night.test.cjs tests/watch.test.cjs tests/taste.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
 
 The GitHub repository also preserves the separate MovieLens research scripts and results. For that work, install `requirements-research.txt` in a separate environment. The website uses only `requirements.txt`. MovieLens data credit goes to F. Maxwell Harper and Joseph A. Konstan (2015), [The MovieLens Datasets](https://doi.org/10.1145/2827872).

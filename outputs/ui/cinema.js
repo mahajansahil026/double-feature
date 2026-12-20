@@ -52,6 +52,7 @@ export default function render({data, parentElement, setTriggerValue}) {
     watchlist: 'M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z',
     watched: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM7.5 12l3 3 6-6',
     trend: 'M2 18 9 11l4 4 9-10m-7 0h7v7',
+    taste: 'M4 19v-5m5 5V5m5 14v-9m5 9V3',
     gem: 'M2 9l5-6h10l5 6-10 12L2 9Zm0 0h20M8 9l4-6 4 6-4 12L8 9Z',
     release: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18m-11 3 5 2.5-5 2.5Z',
     shuffle: 'M3 6h2.8c5 0 7.4 12 12.4 12H21m-3-3 3 3-3 3M3 18h2.8c1.9 0 3.2-1.7 4.3-3.5m3.8-5C15 7.7 16.3 6 18.2 6H21m-3-3 3 3-3 3',
@@ -73,7 +74,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       <rect width="11" height="30" rx="2.6"/><rect x="14" width="21" height="30" rx="3"/>
       <path d="M20 8.6v12.8L30.6 15Z" fill="#0a0a0c"/>
     </g></svg>`;
-  const labels = {home:'Home', explore:'Explore', watchlist:'My lists', rated:'My ratings'};
+  const labels = {home:'Home', explore:'Explore', watchlist:'My lists', rated:'My ratings', taste:'My taste'};
   const inLists = view === 'watchlist' || view === 'watched';
   const sections = data.sections || {};
   const section = view === 'explore' ? sections[filters.collection] : null;
@@ -325,7 +326,8 @@ export default function render({data, parentElement, setTriggerValue}) {
       <button class="secondary" data-page="1" ${data.page >= data.pages ? 'disabled' : ''}>Next ${icon('right')}</button>
     </div>` : '';
     return `<section class="results">
-      <h1>${title}</h1>
+      ${view==='rated' || inLists ? `<div class="taste-entry"><h1>${title}</h1>
+        <button data-view="taste" aria-label="Open taste dashboard">${icon('taste')}My taste ${icon('right')}</button></div>` : `<h1>${title}</h1>`}
       ${view === 'search' ? `<button class="ask-transfer" data-example="${esc(data.query)}">${icon('spark')}Try this in AI Movie Finder</button>` : ''}
       ${section ? `<p class="feed-intro ${section.icon}">${icon(section.icon)}<span>${esc(section.description)}
         ${section.icon === 'gem' && data.personalized ? 'Sorted for your taste.' : ''}</span></p>` : ''}
@@ -348,6 +350,8 @@ export default function render({data, parentElement, setTriggerValue}) {
   // Only replace the open dialog on a detail response. Keep the user's place,
   // carousel position and focus target intact, even if they closed it mid-load.
   const keepPage = data.detail && position === lastPosition && root.querySelector('.pending');
+  if (view !== 'taste') delete root.tasteSelection;
+  const dashboard = view === 'taste' ? tasteDashboard({data, movies, movieCard, artwork, icon, esc, root, warning, listWarning}) : null;
   root.dataset.position = position;
   if (!keepPage) root.innerHTML = `
     <header>
@@ -371,7 +375,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       ${view === 'home' && !data.finder.active && !data.shelves.length && !data.errors.length
         ? '<div class="empty">No featured movies are available right now.<button class="primary" data-view="explore">Explore movies</button></div>' : ''}
       ${view === 'home' ? (data.shelves.length ? `<div class="shelves">${data.shelves.map(shelf).join('')}</div>` : '')
-        : view === 'ask' ? askResults() : results()}
+        : view === 'ask' ? askResults() : dashboard ? dashboard.html() : results()}
     </main>
     <section class="night-stage" aria-label="Group Movie Night" hidden></section>
     <footer>
@@ -381,6 +385,7 @@ export default function render({data, parentElement, setTriggerValue}) {
         <p>Describe a story in AI Movie Finder or browse trending films, hidden gems and new releases. Rate movies to get picks based on the genres, actors and directors you enjoy.</p>
         <p>Playing with friends? Start Group Movie Night on Home and pass one phone around to choose a film together.</p>
         <p>Open a movie to see Where to Watch in India. Listings come from JustWatch via TMDB. Some services require a subscription, rental or purchase.</p>
+        <p>My taste shows your favorite genres, original languages and release decades using the ratings and watched history in this browser.</p>
         <p class="about-note">It’s free to use, with no sign-in required. ${warning || listWarning ? 'Changes may only last in this tab.' : 'Your ratings, watchlist and watched history are saved in this browser.'}</p>
       </section>
       <p class="developer-credit"><span>Developed by <strong>Sahil Mahajan</strong></span></p>
@@ -707,6 +712,11 @@ export default function render({data, parentElement, setTriggerValue}) {
     if (!b || b.disabled) return;
     const d = b.dataset;
     if ('startNight' in d && !root.hasAttribute('aria-busy')) night();
+    else if (dashboard && d.taste && !root.hasAttribute('aria-busy')) {
+      root.querySelectorAll('.taste-body img[data-src]').forEach(img => images?.unobserve(img));
+      dashboard.change(b);
+      root.querySelectorAll('.taste-body img[data-src]').forEach(img => images ? images.observe(img) : loadImage(img));
+    }
     else if ('ask' in d) ask(prompt.value);
     else if (d.example) ask(d.example);
     else if ('searchAgain' in d) {
@@ -714,7 +724,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       search.focus();
       search.select();
     } else if (d.view) {
-      if (view === d.view && view === 'home' && !data.finder.active) root.scrollIntoView({block:'start'});
+      if (view === d.view && (view === 'taste' || (view === 'home' && !data.finder.active))) root.scrollIntoView({block:'start'});
       else send({kind:'navigate',view:d.view});
     } else if (d.mood) updateFinder('mood',d.mood);
     else if ('resetMood' in d) updateFinder('reset');

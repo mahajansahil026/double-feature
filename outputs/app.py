@@ -126,7 +126,7 @@ def handle_action():
         state.restore_warning = False
         state.notice = "All ratings cleared"
         return
-    if kind == "navigate" and action.get("view") in ("home", "explore", "rated", "watchlist", "watched"):
+    if kind == "navigate" and action.get("view") in ("home", "explore", "rated", "watchlist", "watched", "taste"):
         state.view = action["view"]
         state.ask_text = ""
         if state.view == "home":
@@ -333,6 +333,7 @@ def make_catalog(today, token):
     errors = []
     hero = []
     items = []
+    taste_watched = []
     finder = None
     ask = {"filters": [], "mode": "", "warning": ""}
     languages = LANGUAGES
@@ -429,8 +430,14 @@ def make_catalog(today, token):
                 "title": spec.title if spec else "Your matches",
                 "description": spec.description if spec else "",
             }
-        elif state.view == "rated":
+        elif state.view in ("rated", "taste"):
             items = rated
+            if state.view == "taste":
+                # Use only validated session cards. An ID can be both watched and rated.
+                history = [entry["movie"] for entry in reversed(state.lists.values())
+                           if entry["list"] == "watched"]
+                taste_watched = [movie["id"] for movie in history]
+                visible.update({movie["id"]: movie for movie in history})
         elif state.view in ("watchlist", "watched"):
             items = [item["movie"] for item in reversed(state.lists.values()) if item["list"] == state.view]
         elif state.view == "ask":
@@ -484,7 +491,7 @@ def make_catalog(today, token):
         "ask": {**ask, "query": state.ask_text, "examples": movie_finder.EXAMPLES},
         "years": state.years, "query": state.query, "page": state.page, "pages": state.pages,
         "items": [m["id"] for m in items], "hero": hero, "shelves": shelves,
-        "finder": finder,
+        "finder": finder, "tasteWatched": taste_watched,
         "ratedCount": len(rated), "errors": errors,
         "watchCount": len(watchlist), "watchedCount": len(watched),
         "listOrder": ",".join(f"{mid}:{item['list']}:{item['added']}" for mid, item in state.lists.items()),
@@ -588,9 +595,9 @@ def main():
     cinema = st.components.v2.component(
         "double_feature", html='<div id="df"></div>',
         css="\n".join((UI / name).read_text(encoding="utf-8")
-                      for name in ("cinema.css", "night.css", "watch.css")),
+                      for name in ("cinema.css", "night.css", "watch.css", "taste.css")),
         js="\n".join((UI / name).read_text(encoding="utf-8")
-                     for name in ("ratings.js", "watch.js", "night.js", "cinema.js")),
+                     for name in ("ratings.js", "watch.js", "night.js", "taste.js", "cinema.js")),
     )
     render_catalog(cinema, token)
 
