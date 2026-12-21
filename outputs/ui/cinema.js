@@ -22,7 +22,9 @@ export default function render({data, parentElement, setTriggerValue}) {
     ? 'Some ratings could not be restored. You can reset them in My ratings.' : '');
   function changes(ratings, films) {
     const action = {kind:'restore'};
-    if (!data.restoreWarning && library.differs(ratings,data.ratingOrder)) action.ratings = ratings.rows;
+    if (!data.restoreWarning && library.differs(ratings,data.ratingOrder)) {
+      action.ratings = ratings.rows.map(({ratedAt,...row})=>row);
+    }
     if (!data.listWarning && lists.differs(films,data.listOrder)) action.lists = films.rows;
     return action.ratings || action.lists ? action : null;
   }
@@ -376,6 +378,9 @@ export default function render({data, parentElement, setTriggerValue}) {
   if (view !== 'match') delete root.pairUI;
   const pairing = view === 'match' ? movieMatch({root,data,rows:saved.rows,languages,movies,movieCard,icon,esc,send}) : null;
   const dashboard = view === 'taste' ? tasteDashboard({data, movies, movieCard, artwork, icon, esc, root, warning, listWarning}) : null;
+  if(view!=='wrapped') delete root.wrapIndex;
+  const recap=view==='wrapped'&&data.wrapped?wrappedStory({data,root,movies,artwork,icon,esc,logo,send,languageName}):null;
+  root.classList.toggle('wr-active',!!recap);
   root.dataset.position = position;
   if (!keepPage) root.innerHTML = `
     <header>
@@ -391,6 +396,7 @@ export default function render({data, parentElement, setTriggerValue}) {
     <main>
       ${warning || listWarning ? `<div class="storage-warning" role="alert">${esc([...new Set([warning,listWarning].filter(Boolean))].join(' '))}</div>` : ''}
       ${view === 'home' ? spotlight() : ''}
+      ${(view==='home'&&!data.finder.active)||view==='taste'?wrappedInvite(data,icon):''}
       ${view === 'home' && !data.finder.active ? `<div class="mt-together">${matchBanner(icon)}${nightBanner({hero, movies, artwork, icon})}</div>` : ''}
       ${data.ask && (view === 'ask' || (view === 'home' && !data.finder.active)) ? movieFinder() : ''}
       ${view === 'home' ? moodPicker() : ''}
@@ -399,7 +405,7 @@ export default function render({data, parentElement, setTriggerValue}) {
       ${view === 'home' && !data.finder.active && !data.shelves.length && !data.errors.length
         ? '<div class="empty">No featured movies are available right now.<button class="primary" data-view="explore">Explore movies</button></div>' : ''}
       ${view === 'home' ? (data.shelves.length ? `<div class="shelves">${data.shelves.map(shelf).join('')}</div>` : '')
-        : view === 'ask' ? askResults() : dashboard ? dashboard.html() : pairing ? pairing.html() : results()}
+        : recap ? recap.html() : view === 'ask' ? askResults() : dashboard ? dashboard.html() : pairing ? pairing.html() : results()}
     </main>
     <section class="night-stage" aria-label="Group Movie Night" hidden></section>
     <footer>
@@ -413,12 +419,13 @@ export default function render({data, parentElement, setTriggerValue}) {
         <p>Open a movie to see Where to Watch in India. Listings come from JustWatch via TMDB. Some services require a subscription, rental or purchase.</p>
         <p>Open My OTT platforms in Explore to check Indian subscriptions for new picks or your watchlist. Your selected platforms are saved in this browser.</p>
         <p>My taste shows your favorite genres, original languages and release decades using the ratings and watched history in this browser.</p>
+        <p>Double Feature Wrapped turns this browser’s ratings and watched films into an all-time recap. Save a shareable card with your movie personality and totals.</p>
         <p class="about-note">It’s free to use, with no sign-in required. ${warning || listWarning ? 'Changes may only last in this tab.' : 'Your ratings, watchlist and watched history are saved in this browser.'}</p>
       </section>
       <p class="developer-credit"><span>Developed by <strong>Sahil Mahajan</strong></span></p>
       <div class="attribution">
         <img alt="TMDB" loading="lazy" src="https://upload.wikimedia.org/wikipedia/commons/8/89/Tmdb.new.logo.svg">
-        <span>Double Feature 2.1 · This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+        <span>Double Feature 3.0 · This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
       </div>
     </footer>
     <dialog aria-labelledby="film-title"></dialog>
@@ -426,6 +433,7 @@ export default function render({data, parentElement, setTriggerValue}) {
     ${data.notice ? `<div class="toast" role="status">${(root.listChange ? listWarning : warning) ? 'Changes apply to this tab only' : icon('check') + esc(data.notice)}</div>` : ''}
   `;
   if (position !== lastPosition) root.scrollIntoView({block:'start',behavior:'instant'});
+  if(recap) recap.bind();
   if (root.listChange && !keepPage) {
     const {id, anchor, left} = root.listChange;
     // Keep the poster row at its scroll position when toggling a bookmark.
@@ -742,7 +750,8 @@ export default function render({data, parentElement, setTriggerValue}) {
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     const d = b.dataset;
-    if ('startNight' in d && !root.hasAttribute('aria-busy')) night();
+    if (recap && d.wr && !root.hasAttribute('aria-busy')) recap.change(b);
+    else if ('startNight' in d && !root.hasAttribute('aria-busy')) night();
     else if ('releases' in d) send({kind:'upcoming',params:{}});
     else if (planner && d.plan && !root.hasAttribute('aria-busy')) {
       if (d.plan==='export' && dialog.open) dialog.close();
@@ -825,6 +834,7 @@ export default function render({data, parentElement, setTriggerValue}) {
   function shortcut(e) {
     if (root.movieNight) return;
     if (dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.composedPath()[0].matches?.('select, input, textarea')) return;
+    if (recap) return recap.key(e);
     if (e.key === '/') {
       e.preventDefault();
       search.focus();

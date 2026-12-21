@@ -16,6 +16,7 @@ import movie_night
 import release_calendar
 import streaming
 import taste_match
+import wrapped
 from personalization import profile, rank, selected_people, surprise_pick
 from recent_movies import (
     COLLECTIONS, FEATURED, FIRST_YEAR, GENRES, LABELS, LANGUAGES, MARKETS, discover,
@@ -98,6 +99,16 @@ def handle_action():
         return
     state.film_path = []
     state.surprise_id = None
+    if kind == "wrappedCard" and state.view == "wrapped":
+        if state.ratings or any(item["list"] == "watched" for item in state.lists.values()):
+            state.wrap_download = True
+        return
+    if kind == "navigate" and action.get("view") == "wrapped":
+        state.wrap_from = "taste" if state.view == "taste" else "home"
+        state.view = "wrapped"
+        state.page = 1
+        state.ask_text = state.query = ""
+        return
     if kind == "finder" and state.view == "home":
         # A phone can send several changes before the first catalog request returns.
         settings = action.get("settings")
@@ -393,6 +404,7 @@ def make_catalog(today, token):
     pair = None
     ott = None
     schedule = None
+    recap = None
     finder = None
     ask = {"filters": [], "mode": "", "warning": ""}
     languages = LANGUAGES
@@ -455,6 +467,8 @@ def make_catalog(today, token):
                 groups = featured_rows(today, token, errors)
                 feeds = load_sections()
                 mixed = mixed_list(groups, expand=True)
+                # Keep a small, session-only pool for Wrapped, even if the viewer leaves Home.
+                state.wrap_pool = mixed[:60]
                 available = {m["id"]: m for m in mixed if m.get("backdrop_path")}
                 featured = [] if personalized else [available[mid] for mid in SPOTLIGHT if mid in available]
                 if rated and ratings[rated[0]["id"]]["stars"] >= 4:
@@ -489,6 +503,26 @@ def make_catalog(today, token):
                 "title": spec.title if spec else "Your matches",
                 "description": spec.description if spec else "",
             }
+        elif state.view == "wrapped":
+            recap = wrapped.summary(ratings, state.lists)
+            recap["from"] = state.get("wrap_from", "home")
+            recap["picks"] = []
+            for mid in set(recap["covers"] + recap["top"] + recap["gems"]):
+                visible[mid] = (ratings.get(mid) or state.lists[mid])["movie"]
+            if recap["total"]:
+                # Rerank existing candidates after edits. Never fetch a second catalog for a recap.
+                saved = set(state.lists)
+                for film, score, reason in rank(state.get("wrap_pool", []), ratings, tastes, {}, LABELS,
+                                                 diversify=True):
+                    mid = film["id"]
+                    if mid in saved or score < 0 or (recap["favorites"] and not reason):
+                        continue
+                    recap["picks"].append(mid)
+                    visible[mid] = film
+                    if reason:
+                        reasons[str(mid)] = reason
+                    if len(recap["picks"]) == 3:
+                        break
         elif state.view == "upcoming":
             batch = state.get("release_batch")
             market_day = release_calendar.local_day(state.calendar_params["market"])
@@ -584,7 +618,7 @@ def make_catalog(today, token):
         "years": state.years, "query": state.query, "page": state.page, "pages": state.pages,
         "items": [m["id"] for m in items], "hero": hero, "shelves": shelves,
         "finder": finder, "tasteWatched": taste_watched, "pair": pair, "ott": ott,
-        "schedule": schedule,
+        "schedule": schedule, "wrapped": recap,
         "ratedCount": len(rated), "errors": errors,
         "watchCount": len(watchlist), "watchedCount": len(watched),
         "listOrder": ",".join(f"{mid}:{item['list']}:{item['added']}" for mid, item in state.lists.items()),
@@ -665,6 +699,15 @@ def export_release(title, event, market):
                "This event won’t update automatically.")
 
 
+@st.dialog("Your Wrapped card")
+def wrapped_card(stats):
+    image = wrapped.portrait(stats)
+    st.download_button("Save card as PNG", image, file_name="Double-Feature-Wrapped.png",
+                       mime="image/png", key="release_export", on_click="ignore", width="stretch")
+    st.caption("Share the saved picture on WhatsApp or Instagram. Film titles stay off the card.")
+    st.image(image, width=228)
+
+
 @st.fragment
 def render_catalog(cinema, token):
     # Keep the application shell and embedded font outside interactive reruns.
@@ -697,10 +740,12 @@ def render_catalog(cinema, token):
     event = state.pop("export_event", None)
     if event:
         export_release(*event)
+    elif state.pop("wrap_download", False) and data.get("wrapped", {}):
+        wrapped_card(data["wrapped"])
 
 
 def main():
-    st.set_page_config(page_title="Double Feature 2.1", page_icon="🎬", layout="wide")
+    st.set_page_config(page_title="Double Feature 3.0", page_icon="🎬", layout="wide")
     token = os.environ.get("TMDB_READ_TOKEN", "").strip()
     path = HERE.parent / "work" / "tmdb-token.txt"
     if not token and path.is_file():
@@ -716,10 +761,10 @@ def main():
         "double_feature", html='<div id="df"></div>',
         css="\n".join((UI / name).read_text(encoding="utf-8")
                       for name in ("cinema.css", "night.css", "watch.css", "taste.css", "match.css", "streaming.css",
-                                   "releases.css")),
+                                   "releases.css", "wrapped.css")),
         js="\n".join((UI / name).read_text(encoding="utf-8")
                      for name in ("ratings.js", "watch.js", "night.js", "taste.js", "match.js", "streaming.js",
-                                  "releases.js", "cinema.js")),
+                                  "releases.js", "wrapped.js", "cinema.js")),
     )
     render_catalog(cinema, token)
 

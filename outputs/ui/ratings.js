@@ -39,6 +39,8 @@ function ratingLibrary(getStore = () => window.localStorage, mode = 'ratings') {
         valid.delete(row.id);
         const {id, stars, title, date, lang, genres, countries, poster, backdrop, score, overview} = row;
         const status = lists ? {list:row.list, added:row.added} : {stars};
+        if (!lists && Number.isSafeInteger(row.ratedAt) && row.ratedAt > 0 && row.ratedAt <= 8640000000000000) status.ratedAt=row.ratedAt;
+        if (Number.isSafeInteger(row.votes) && row.votes > 0) status.votes=row.votes;
         valid.set(id, {id, ...status, title, date, lang, genres, countries, poster, backdrop, score, overview});
       }
       return {rows: [...valid.values()], warning: valid.size === list.length ? '' : damaged};
@@ -59,7 +61,8 @@ function ratingLibrary(getStore = () => window.localStorage, mode = 'ratings') {
     }
     const rows = saved.rows.filter(row => row.id !== movie.id);
     if (value) {
-      const status = lists ? {list:value, added} : {stars:value};
+      const status = lists ? {list:value, added} : {stars:value,ratedAt:added};
+      if (Number.isSafeInteger(movie.votes) && movie.votes>0) status.votes=movie.votes;
       rows.push({
         id: movie.id, ...status, title: movie.title.slice(0, 512),
         date: movie.date, lang: movie.lang, genres: movie.genreIds,

@@ -248,6 +248,9 @@ def _restore_cards(rows, today, previous, *, lists):
             if isinstance(path, str) and re.fullmatch(r"/[a-zA-Z0-9_-]{1,160}\.(?:jpg|jpeg|png|webp)", path):
                 movie[name + "_path"] = path
         score, overview = row.get("score"), row.get("overview")
+        votes = row.get("votes")
+        if type(votes) is int and 0 < votes <= 9007199254740991:
+            movie["vote_count"] = votes
         if type(score) in (float, int) and 0 <= score <= 10:
             movie["vote_average"] = score
         if isinstance(overview, str):

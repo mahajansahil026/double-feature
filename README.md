@@ -1,8 +1,22 @@
-# Double Feature 2.1
+# Double Feature 3.0
 
 [Open Double Feature](https://double-feature-sahil.streamlit.app/) to browse, search and rate movies without creating a viewer account.
 
-This Streamlit website uses TMDB for movies released from January 1, 2000 through today. Both the homepage and existing links ending in `?recent=1` open the catalog. The MovieLens research demo and blind study run separately in the academic project.
+Double Feature helps you choose a movie, check where to watch it in India and look back at your favorites. The Streamlit app uses TMDB for films released since 2000. Future cinema and digital dates appear in a separate calendar. The MovieLens research demo and blind study run separately in the academic project.
+
+## Try Double Feature Wrapped
+
+1. Search for a film such as **Jailer (2023)**. Check the language, open the poster, choose your stars and save. Rate several titles to see more of your taste.
+2. On **Home** or **My taste**, open **Double Feature Wrapped**. Swipe sideways, tap **Next**, use the progress bar or press the arrow keys. Tap a poster for details. Close the recap to return.
+3. On the last page choose **Preview & save card**, then **Save card as PNG**. The 1080 × 1920 image shows your counts and badge without film titles. You decide where to share it.
+
+The recap covers all ratings and watched history available in the current browser profile. A film that appears in both counts once in the opening total. Watchlist entries alone do not count. The favorite posters show up to five films with four or five stars, with the newest rating first in a tie. Genre counts can overlap. The language count uses one original language per film.
+
+The personality badge is a playful summary. Favorites across three or more languages earn Global Explorer. Otherwise the most common favorite genre guides the badge. Hidden favorites need a recorded count of 1–500 TMDB votes. Older records without counts cannot qualify. Next up reranks a small pool from Home and excludes ratings, the watchlist and watched history. A missing match leaves an invitation to explore.
+
+New and edited ratings store the time of the latest save in this browser. Earlier ratings keep their original order and have no invented timestamp. A release date never stands in for a viewing date. Clearing browser data removes the history used for Wrapped. The app creates the card only when requested and never sends it to friends automatically.
+
+## Run locally
 
 Install the packages in `requirements.txt`. Set the server secret `TMDB_READ_TOKEN` to your TMDB API Read Access Token. For local use, you can also store it in `work/tmdb-token.txt` in the extracted directory. Launch with `python -m streamlit run outputs/app.py`. Keep credentials out of Git and shared archives.
 
@@ -152,6 +166,10 @@ The app requests posters and cast portraits as they approach the screen. Movie s
 
 When a lookup fails, your rating still counts and the remaining signals guide recommendations. If a single collection fails, you can keep browsing the others and use **Try again**. A missing poster leaves the film title visible. **Search again** lets you edit an unsuccessful search. **Reset filters** returns an empty Explore selection to the defaults for its collection.
 
-Run the offline catalog, restoration, movie details, personalization, group ranking, subscription, dashboard, Movie Taste Match, release calendar and reliability checks from the project directory with `python -m unittest discover -s tests`. Run the browser tests with `node --test tests/ratings.test.cjs tests/night.test.cjs tests/watch.test.cjs tests/taste.test.cjs tests/match.test.cjs tests/streaming.test.cjs tests/releases.test.cjs`. Both suites work without a token. The deployed site requires only the Python dependencies.
+Run `python -m unittest discover -s tests` from the project directory for the Python suite. Run `node --test tests/ratings.test.cjs tests/night.test.cjs tests/watch.test.cjs tests/taste.test.cjs tests/match.test.cjs tests/streaming.test.cjs tests/releases.test.cjs tests/wrapped.test.cjs` for the JavaScript suite. Both run without a token. The hosted app only needs the Python dependencies.
+
+## What the research measured
+
+The separate MovieLens 1M experiment compared collaborative filtering, popularity, genre similarity, a score blend and LightGBM using a chronological split. A hit meant finding at least one later four- or five-star favorite in the first ten recommendations. The frozen LightGBM ranker reached 528 of 807 returning viewers and 46 of 101 viewers starting with five ratings. Collaborative filtering had the highest NDCG@10 for returning viewers. Popularity led on that measure for the five-rating group. Those results describe the offline study. The live TMDB catalog uses the content-based method described above.
 
 The GitHub repository also preserves the separate MovieLens research scripts and results. For that work, install `requirements-research.txt` in a separate environment. The website uses only `requirements.txt`. MovieLens data credit goes to F. Maxwell Harper and Joseph A. Konstan (2015), [The MovieLens Datasets](https://doi.org/10.1145/2827872).
