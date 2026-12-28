@@ -41,10 +41,7 @@ def run(script, *arguments):
     subprocess.run([sys.executable, "-B", SOURCE / (script + ".py"), *arguments], check=True)
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["demo-data", "all"])
-    mode = parser.parse_args().mode
+def main(mode):
     prepare_data()
     data = ["--data-dir", DATA]
     evaluation = ["--evaluation-dir", EVAL]
@@ -64,3 +61,10 @@ if __name__ == "__main__":
         run("final_evaluation", *evaluation, *data, "--model", MODELS / "collaborative_no_genre.txt")
         run("matrix_retrieval", *evaluation, *models)
         run("mixed_ranking", *evaluation, *models)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=["demo-data", "all"])
+    mode = parser.parse_args().mode
+    main(mode)
